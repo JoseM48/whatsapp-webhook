@@ -54,7 +54,7 @@ const { readGateConfig } = require('./lib/pilot/llm/route-gate');
 const { interpretManagerMessage, commandForAction, offerAvailableActions,
   isLiteralCommand } = require('./lib/pilot/llm/manager-intent');
 const { createM0DeliveryReceiptHandler } = require('./lib/pilot/m0-delivery-receipts');
-const { extractMetaMessages, extractMetaStatuses, m0CommercialText, textoDeContactos, avisoNoLeido } = require('./lib/pilot/meta-inbound');
+const { extractMetaMessages, extractMetaStatuses, m0CommercialText, textoDeContactos, textoParaCami, avisoNoLeido } = require('./lib/pilot/meta-inbound');
 const { crearCacheNumerosPropiedad, crearSalidaPorNumero, cargarDesdePms, rutaControlM0 } = require('./lib/pilot/numero-propiedad');
 const { configNumeroJose, numerosPropios: numerosPropiosJose, capacidades: capacidadesJose, reportarEntradas: reportarEntradasJose } = require('./lib/pilot/numero-jose');
 const { separarPorNumero, atenderTengoCamello, despacharSalidasTengoCamello, atenderTengoCamelloDemo, despacharSalidasTengoCamelloDemo,
@@ -2175,8 +2175,10 @@ app.post('/webhook', async (req, res) => {
             if (turno.lecturaImagen || turno.text !== raw) console.info('[m0-imagen] turno', {
               categoria: turno.lecturaImagen?.categoria || null, con_lecturas: turno.text !== raw,
               imagenes: turno.incluidas.length, superable: Boolean(turno.superadoPorRafaga) });
+            // UBICACION / CONTACTO del huesped (2026-12-02): Cami los lee como texto; el PMS sigue recibiendo el marcador.
+            const textoTurno = !m0ClosedPilot.isInternal(incoming.from) && turno.text === raw ? textoParaCami(incoming, raw) : turno.text;
             const processed = await m0CommercialResponder.processCaptured({
-              from: guestPhone, text: turno.text, messageId: incoming.messageId, today,
+              from: guestPhone, text: textoTurno, messageId: incoming.messageId, today,
               context: closed.context, processingClaimed: closed.processing_claimed,
               lecturaImagen: turno.lecturaImagen, superadoPorRafaga: turno.superadoPorRafaga,
               sinNombreDeImagen: turnoSinNombre(turno, raw),
