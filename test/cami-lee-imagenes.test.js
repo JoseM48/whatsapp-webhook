@@ -392,7 +392,7 @@ test('RUT de empresa: solo NIT con digito y razon social llegan al texto; nada m
   assert.doesNotMatch(turno.text, /Calle|3001234567|Juan|a@b\.co/);
   assert.deepEqual(turno.lecturaImagen, { categoria: 'solicitud' });
   assert.ok(log.lineas.every((l) => !/900123456|ROLANDO/.test(l)), 'el log no lleva el NIT ni la razon social');
-  assert.match(client.llamadas[0].system, /rut_empresa[\s\S]*NATURAL person is "documento_identidad"/);
+  assert.match(client.llamadas[0].system, /rut_empresa[\s\S]*RUT of a natural person is "documento_identidad"/);
 });
 
 test('RUT de persona natural, cedula o NIT que no es de empresa: categoria sola, texto descartado', async () => {
