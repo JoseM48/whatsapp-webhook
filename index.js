@@ -150,6 +150,9 @@ const M0_INBOUND_MEDIA_ENABLED = String(process.env.M0_INBOUND_MEDIA_ENABLED || 
 const inboundMediaDownloader = new InboundMediaDownloader({ http: axios, accessToken: process.env.ACCESS_TOKEN });
 // CASO-0622 (4425 de José): sus medios se bajan con SU token (WABA de José); mismo descargador y mismo transcriptor.
 const { encolarContenidoJose } = require('./lib/pilot/celular-jose');
+// Fase 1b: cuadros de los videos con el Chrome de puppeteer (.puppeteerrc.cjs). Al arrancar se dice si hay con qué.
+const { sacarCuadros: sacarCuadrosVideo, metodoDisponible: metodoCuadrosVideo } = require('./lib/pilot/video-cuadros');
+metodoCuadrosVideo().then((metodo) => console.info('[celular-jose] cuadros_video_metodo', { metodo: metodo || 'ninguno' })).catch(() => {});
 
 // ===============================
 // Motor de reservas (adapter Puppeteer) – carga tolerante
@@ -1824,7 +1827,11 @@ app.post('/webhook', async (req, res) => {
       // CASO-0622: contenido del 4425 a la nube (solo contactos no privados; el PMS decide). Sin esperar: Miu nunca espera.
       if (ruteo.joseContenido?.length && NUMERO_JOSE.activo) encolarContenidoJose(ruteo.joseContenido, { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL,
         phoneNumberId: NUMERO_JOSE.phoneNumberId, descargar: (media) => mediosJose().descargador.adjunto(media),
-        transcribir: M0_AUDIO_TRANSCRIPTION_ENABLED ? (mediaId, op) => mediosJose().transcriptor.transcribe(mediaId, op) : null }).catch(() => {});
+        transcribir: M0_AUDIO_TRANSCRIPTION_ENABLED ? (mediaId, op) => mediosJose().transcriptor.transcribe(mediaId, op) : null,
+        // Fase 1b: el video se baja una vez a memoria (cuadros + audio) y se descarta.
+        bajarVideo: (media, op) => mediosJose().descargador.buffer(media, op),
+        transcribirBuffer: M0_AUDIO_TRANSCRIPTION_ENABLED ? (buf, mime) => mediosJose().transcriptor.transcribeBuffer(buf, mime) : null,
+        cuadros: sacarCuadrosVideo }).catch(() => {});
     }
     if (ruteo.desconocidos) console.warn('[webhook] numero_desconocido_ignorado', { count: ruteo.desconocidos, phone_number_ids: ruteo.idsDesconocidos });
     if (ruteo.tengoChanges.length) {

@@ -10,7 +10,7 @@ const { separarPorNumero } = require('../lib/pilot/numero-entrante');
 const { atenderContenidoJose, itemsDeCambio, RUTA_CONSULTA, RUTA_CONTENIDO } = require('../lib/pilot/celular-jose');
 
 const MIU = '111111111111111', JOSE = '333333333333333';
-const AMIGA = '573001110001', PRIVADO = '573001110002';
+const AMIGA = '573001110001', PRIVADO = '573001110002', OTRA_G = '573001110003';
 
 function logs() {
   const lineas = [];
@@ -122,4 +122,72 @@ test('cola: un lote a la vez y lo que pasa del tope se descarta (nunca compite p
   assert.equal(r[1].descartadas, 1);
   assert.equal(r[2].descartadas, 1);
   assert.equal((await encolar([6], { logger: silencio })).enviados, 1, 'la cola se libera');
+});
+
+// ---- Fase 1b: video con cuadros, equipo y grupos ----
+function montarVideo({ decision, video = { cuadros: true, n_cuadros: 4 } } = {}) {
+  const posts = [], bajados = [], transcritos = [], pedidos = [];
+  const pms = { async postUrl(url, body) {
+    posts.push({ url, body });
+    if (url.endsWith(RUTA_CONSULTA)) return { contactos: decision ?? body.contactos.map(() => ({ guardar: true })), video };
+    return { guardado: true };
+  } };
+  const bajarVideo = async (media, op) => { bajados.push({ id: media.id, op }); return { buffer: Buffer.from('video-falso'), mimeType: 'video/mp4' }; };
+  const transcribirBuffer = async (buf) => { transcritos.push(buf.length); return 'audio del video'; };
+  const cuadros = async (buf, op) => { pedidos.push(op.n); return { metodo: 'chrome', cuadros: Array.from({ length: op.n }, (_, i) => Buffer.from(`jpg${i}`).toString('base64')) }; };
+  return { pms, posts, bajados, transcritos, pedidos, bajarVideo, transcribirBuffer, cuadros };
+}
+const vid = (id, from, extra = {}) => ({ direccion: 'entrante', contacto: from, nombre: null, grupo: false, ...extra,
+  message: { id, from, timestamp: '1764600000', type: 'video', video: { id: `m-${id}`, mime_type: 'video/mp4' } } });
+
+test('video normal: un solo download, audio + 4 cuadros; los bytes del video nunca viajan', async () => {
+  const m = montarVideo();
+  await atenderContenidoJose([vid('v1', AMIGA)], { pms: m.pms, pmsBaseUrl: 'https://pms.test', phoneNumberId: JOSE,
+    bajarVideo: m.bajarVideo, transcribirBuffer: m.transcribirBuffer, cuadros: m.cuadros, logger: logs().logger });
+  const b = m.posts.find((p) => p.url.endsWith(RUTA_CONTENIDO)).body;
+  assert.equal(b.tipo, 'video');
+  assert.equal(b.texto, 'audio del video');
+  assert.equal(b.cuadros.length, 4);
+  assert.equal(b.archivo, undefined);
+  assert.ok(!JSON.stringify(b).includes(Buffer.from('video-falso').toString('base64')), 'el video no va en el cuerpo');
+  assert.equal(m.bajados.length, 1);
+  assert.equal(m.bajados[0].op.maxBytes, 25 * 1024 * 1024);
+});
+
+test('video del equipo: un cuadro, sin transcribir; video de grupo: ni se baja', async () => {
+  const m = montarVideo({ decision: [{ guardar: true, equipo: true }, { guardar: true }] });
+  await atenderContenidoJose([vid('v2', AMIGA), vid('v3', OTRA_G, { grupo: true })], { pms: m.pms, pmsBaseUrl: 'https://pms.test', phoneNumberId: JOSE,
+    bajarVideo: m.bajarVideo, transcribirBuffer: m.transcribirBuffer, cuadros: m.cuadros, logger: logs().logger });
+  const cuerpos = m.posts.filter((p) => p.url.endsWith(RUTA_CONTENIDO)).map((p) => p.body);
+  const eq = cuerpos.find((x) => x.message_id === 'v2'), gr = cuerpos.find((x) => x.message_id === 'v3');
+  assert.equal(eq.video_equipo, true);
+  assert.equal(eq.cuadros.length, 1);
+  assert.equal(eq.texto, undefined);
+  assert.deepEqual(m.transcritos, []);
+  assert.equal(gr.grupo, true);
+  assert.equal(gr.cuadros, undefined);
+  assert.deepEqual(m.bajados.map((x) => x.id), ['m-v2']);
+});
+
+test('PMS de la fase 1 (sin "video" en la consulta): el video sigue solo con su audio, sin cuadros', async () => {
+  const m = montarVideo({ video: null });
+  const viejos = [];
+  await atenderContenidoJose([vid('v4', AMIGA)], { pms: m.pms, pmsBaseUrl: 'https://pms.test', phoneNumberId: JOSE,
+    transcribir: async (id) => { viejos.push(id); return 'audio'; }, bajarVideo: m.bajarVideo, transcribirBuffer: m.transcribirBuffer, cuadros: m.cuadros, logger: logs().logger });
+  const b = m.posts.find((p) => p.url.endsWith(RUTA_CONTENIDO)).body;
+  assert.equal(b.cuadros, undefined);
+  assert.deepEqual(m.bajados, []);
+  assert.deepEqual(viejos, ['m-v4']);
+});
+
+test('ruteo: un mensaje con group_id se marca como de grupo', () => {
+  const r = separarPorNumero(cuerpo(cambio({ messages: [{ id: 'g1', from: AMIGA, group_id: 'grupo-x', timestamp: '1', type: 'video', video: { id: 'z' } }] })), { miuId: MIU, joseId: JOSE });
+  assert.equal(r.joseContenido[0].grupo, true);
+});
+
+test('meta-inbound: el botón de trato de una tarjeta llega como TRATO CELULAR <lote> <trato>', () => {
+  const { extractMetaMessages } = require('../lib/pilot/meta-inbound');
+  const ms = extractMetaMessages({ entry: [{ changes: [{ value: { metadata: { phone_number_id: MIU }, messages: [{ id: 'b1', from: '573000000001', timestamp: '1',
+    type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: 'celular_trato:12:propone', title: 'Teo propone' } } }] } }] }] });
+  assert.equal(ms[0].text, 'TRATO CELULAR 12 PROPONE');
 });

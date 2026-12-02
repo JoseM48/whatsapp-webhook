@@ -138,7 +138,8 @@ test('textoDeContactos: nombre y teléfonos de cada tarjeta, en una línea', () 
       { name: { first_name: 'Sin' }, phones: [] }] }] } }] }] });
   assert.equal(m.text, null);
   assert.equal(textoDeContactos(m.contactos),
-    '[Tarjeta de contacto] Valeria Prueba: +57 300 111 2233 | Sin: sin teléfono');
+    // CASO-0622 1b: el wa_id de Meta va primero (número completo con indicativo).
+    '[Tarjeta de contacto] Valeria Prueba: +573001112233 | Sin: sin teléfono');
   assert.equal(textoDeContactos([{ nombre: null, telefonos: [{ telefono: null, wa_id: '573009998877' }] }]),
     '[Tarjeta de contacto] Sin nombre: +573009998877');
   assert.equal(textoDeContactos([]), null);

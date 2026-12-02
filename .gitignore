@@ -22,3 +22,6 @@ google-creds.json
 
 # Examen de Cami: informes locales (se regeneran)
 examen/out/
+
+# Chrome de puppeteer dentro del proyecto (CASO-0622 fase 1b; .puppeteerrc.cjs)
+.cache/
