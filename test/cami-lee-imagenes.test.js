@@ -373,3 +373,41 @@ test('PDF con el flag apagado (el PMS no pide leer): sin llamada ni cambio; un f
   assert.deepEqual(await new InboundImageReader({ client: roto, model: 'm', logger: logger() }).leer(PDF()),
     { categoria: 'no_leida', lectura: null, motivo: 'fallo' });
 });
+
+// RUT DE EMPRESA (José Manuel, 2026-12-02): solo NIT y razon social; persona natural y demas documentos, como hoy.
+const { datosRutEmpresa } = require('../lib/pilot/inbound-image-reader');
+async function turnoConModelo(respuesta, adjunto = PDF()) {
+  const client = clienteFalso([respuesta]);
+  const log = logger();
+  const reader = new InboundImageReader({ client, model: 'm', logger: log });
+  const burst = createImageBurst();
+  const entrada = iniciarLectura({ reader, burst, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto, begin: { leer_imagen: true } });
+  return { turno: await prepararTurnoImagen({ burst, phone: TEL, raw: MARCADOR_DOCUMENTO, entrada }), log, client };
+}
+
+test('RUT de empresa: solo NIT con digito y razon social llegan al texto; nada mas del RUT; a PMS como solicitud', async () => {
+  const { turno, log, client } = await turnoConModelo({ categoria: 'rut_empresa', nit: '900.123.456-7', razon_social: 'ROLANDO CONSTRUCCIONES S.A.S.',
+    lectura: 'Dirección Calle 10 #5-5, tel 3001234567, rep. legal Juan Pérez, correo a@b.co' });
+  assert.match(turno.text, /\(RUT de empresa, para facturar\) NIT 900123456-7; razón social ROLANDO CONSTRUCCIONES S\.A\.S\./);
+  assert.doesNotMatch(turno.text, /Calle|3001234567|Juan|a@b\.co/);
+  assert.deepEqual(turno.lecturaImagen, { categoria: 'solicitud' });
+  assert.ok(log.lineas.every((l) => !/900123456|ROLANDO/.test(l)), 'el log no lleva el NIT ni la razon social');
+  assert.match(client.llamadas[0].system, /rut_empresa[\s\S]*NATURAL person is "documento_identidad"/);
+});
+
+test('RUT de persona natural, cedula o NIT que no es de empresa: categoria sola, texto descartado', async () => {
+  for (const r of [
+    { categoria: 'documento_identidad', lectura: 'RUT 1032456789-1 JUAN PEREZ', nit: '1032456789-1', razon_social: 'JUAN PEREZ' },
+    { categoria: 'rut_empresa', nit: '1032456789-1', razon_social: 'JUAN PEREZ' }, // el modelo se equivoco: NIT de persona
+    { categoria: 'rut_empresa', nit: '79123456-2', razon_social: 'PEDRO' },
+    { categoria: 'rut_empresa', nit: '900123456-7', razon_social: null },
+    { categoria: 'rut_empresa', nit: null, razon_social: 'ACME SAS' }
+  ]) {
+    const { turno } = await turnoConModelo(r);
+    assert.equal(turno.text, MARCADOR_DOCUMENTO, JSON.stringify(r));
+    assert.deepEqual(turno.lecturaImagen, { categoria: 'documento_identidad' });
+    assert.equal(turno.superadoPorRafaga, null);
+  }
+  assert.equal(datosRutEmpresa({ nit: '8001234563', razon_social: 'X SAS' }), null, 'sin guion y digito');
+  assert.match(datosRutEmpresa({ nit: '800 123 456 - 3', razon_social: 'Acme  SAS contacto x@y.co 1234567' }), /NIT 800123456-3; razón social Acme SAS contacto/);
+});
