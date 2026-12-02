@@ -148,6 +148,8 @@ const inboundAudioTranscriber = new InboundAudioTranscriber({
 // el archivo se pierde. M0_INBOUND_MEDIA_ENABLED=false lo apaga sin desplegar.
 const M0_INBOUND_MEDIA_ENABLED = String(process.env.M0_INBOUND_MEDIA_ENABLED || 'true').toLowerCase() !== 'false';
 const inboundMediaDownloader = new InboundMediaDownloader({ http: axios, accessToken: process.env.ACCESS_TOKEN });
+// CASO-0622 (4425 de José): sus medios se bajan con SU token (WABA de José); mismo descargador y mismo transcriptor.
+const { encolarContenidoJose } = require('./lib/pilot/celular-jose');
 
 // ===============================
 // Motor de reservas (adapter Puppeteer) – carga tolerante
@@ -230,6 +232,12 @@ const cacheNumerosPropiedad = crearCacheNumerosPropiedad({
 // PORTERÍA DESDE EL NÚMERO DE JOSÉ (2026-11-26; lib/pilot/numero-jose.js): con WHATSAPP_TOKEN_JOSE_COEXISTENCE
 // las filas que el PMS entrega con el phone_number_id de José salen por su número y con su token.
 const NUMERO_JOSE = configNumeroJose(process.env);
+// CASO-0622: descargador y transcriptor con el token del 4425 (se crean al primer uso; sin token no se usan).
+let mediosJoseCache = null;
+const mediosJose = () => (mediosJoseCache ||= {
+  descargador: new InboundMediaDownloader({ http: axios, accessToken: NUMERO_JOSE.token }),
+  transcriptor: new InboundAudioTranscriber({ http: axios, openai, toFile, accessToken: NUMERO_JOSE.token })
+});
 console.log('[numero-jose] config', { activo: NUMERO_JOSE.activo, motivo: NUMERO_JOSE.motivo });
 const salidaPorNumero = crearSalidaPorNumero({ miuId: process.env.PHONE_NUMBER_ID, numerosPropiedad: cacheNumerosPropiedad,
   numerosPropios: numerosPropiosJose(NUMERO_JOSE) });
@@ -1813,6 +1821,10 @@ app.post('/webhook', async (req, res) => {
       console.info('[numero-jose] entrante', { entradas: ruteo.joseEntradas?.length || 0, estados: ruteo.joseEstados || 0, descartados: ruteo.joseDescartados || 0 });
       if (ruteo.joseEntradas?.length) reportarEntradasJose(ruteo.joseEntradas, { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL,
         phoneNumberId: NUMERO_JOSE.phoneNumberId }).catch(() => {});
+      // CASO-0622: contenido del 4425 a la nube (solo contactos no privados; el PMS decide). Sin esperar: Miu nunca espera.
+      if (ruteo.joseContenido?.length && NUMERO_JOSE.activo) encolarContenidoJose(ruteo.joseContenido, { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL,
+        phoneNumberId: NUMERO_JOSE.phoneNumberId, descargar: (media) => mediosJose().descargador.adjunto(media),
+        transcribir: M0_AUDIO_TRANSCRIPTION_ENABLED ? (mediaId, op) => mediosJose().transcriptor.transcribe(mediaId, op) : null }).catch(() => {});
     }
     if (ruteo.desconocidos) console.warn('[webhook] numero_desconocido_ignorado', { count: ruteo.desconocidos, phone_number_ids: ruteo.idsDesconocidos });
     if (ruteo.tengoChanges.length) {
