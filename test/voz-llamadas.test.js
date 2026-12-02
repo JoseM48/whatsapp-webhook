@@ -120,7 +120,7 @@ test('instrucciones: IA, sin cobro por telefono y regla de Airbnb', () => {
   assert.match(t, /Nunca reservas, apartas, cobras/);
   assert.match(t, /huésped de una reserva de Airbnb/);
   const nombres = herramientasDeVoz().map((h) => h.name);
-  assert.deepEqual(nombres.filter((n) => !['terminar_llamada', 'pedir_persona', 'enviar_opciones_al_chat', 'enviar_video_al_chat', 'enviar_wifi_al_chat', 'reportar_problema_estadia', 'anotar_lista_espera', 'consultar_al_equipo', 'evaluar_uso_aceptable', 'registrar_ruta_contacto', 'ofrecer_paquete_magia', 'solicitar_late_checkout', 'solicitar_early_checkin'].includes(n)).sort(),
+  assert.deepEqual(nombres.filter((n) => !['terminar_llamada', 'pedir_persona', 'enviar_opciones_al_chat', 'enviar_video_al_chat', 'enviar_wifi_al_chat', 'reportar_problema_estadia', 'pedir_quedarse_mas', 'anotar_lista_espera', 'consultar_al_equipo', 'evaluar_uso_aceptable', 'registrar_ruta_contacto', 'ofrecer_paquete_magia', 'solicitar_late_checkout', 'solicitar_early_checkin'].includes(n)).sort(),
     ['check_availability', 'get_policy', 'get_public_apartment_attributes', 'quote_stay', 'search_commercial_knowledge']);
   assert.equal(nombres.includes('prepare_pre_reservation'), false);
 });
@@ -166,6 +166,7 @@ function montar({ uso = 0, pmsFalla = false, habilitada = true, inicio = {}, via
       return { registrada: true, via: 'teo', consulta_id: 1, instruccion_modelo: 'Quedó registrada. Dile que lo confirmas.' }; },
     vozPaqueteMagia: async (b) => { pmsLlamadas.push(['paquete_magia', b]); if (estado.magiaFalla) throw new Error('down');
       return { iniciada: true, demo_id: 3, instruccion_modelo: 'Listo: le acabo de escribir por el chat.' }; },
+    vozQuedarseMas: async (b) => { pmsLlamadas.push(['quedarse_mas', b]); return { registrado: true, tipo: 'quedarse_mas', instruccion_modelo: 'Dile: Recibí tu pedido de quedarte.' }; },
     vozLateCheckout: async (b) => { pmsLlamadas.push(['late_checkout', b]); if (estado.lateFalla) throw new Error('down'); return lateResp(b); },
     vozUsoAceptable: async (b) => { pmsLlamadas.push(['uso_aceptable', b]); if (estado.usoFalla) throw new Error('down');
       return { decision: b.decision, texto_para_decir: `TEXTO PMS ${b.decision}`, aviso_encolado: true }; },
@@ -1354,6 +1355,21 @@ test('voz (teo-cola #487): el apartamento_listo del inicio del PMS llega a las i
   await tick();
 });
 
+test('pedir_quedarse_mas (teo-cola #678): llega al PMS con las fechas validadas y devuelve su instrucción; fechas basura no se mandan', async () => {
+  const m = montar({ inicio: { salida: { regla: REGLA_PMS, regla_early: REGLA_EARLY, late_checkout_habilitado: true, early_checkin_habilitado: true }, tiene_estadia: true } });
+  await m.manager.handleWebhook(firmado(eventoEntrante('rtc_qm_wh'))).procesando;
+  const ws = FakeWs.ultima;
+  const accept = m.posts.find((p) => p.url.endsWith('/accept'));
+  assert.equal(accept.body.tools.some((t) => t.name === 'pedir_quedarse_mas'), true);
+  mensaje(ws, { type: 'response.done', response: { output: [{ type: 'function_call', name: 'pedir_quedarse_mas', call_id: 'fc_q1',
+    arguments: JSON.stringify({ noches_mas: 2, hasta: '2026-12-10', desde: 'mañana' }) }] } });
+  await tick();
+  assert.deepEqual(m.de('quedarse_mas'), [{ call_id: 'rtc_qm_wh', hasta: '2026-12-10', noches_mas: 2 }]);
+  const out = JSON.parse(ws.enviados.find((e) => e.type === 'conversation.item.create' && e.item?.call_id === 'fc_q1').item.output);
+  assert.equal(out.status, 'ok');
+  assert.match(out.instruccion_modelo, /Recibí tu pedido/);
+});
+
 // SALIDA Y LATE CHECK-OUT (José Manuel, 2026-10-26; PMS migración 1032; paridad, dominio 25).
 const REGLA_PMS = 'La salida (check-out) es a más tardar a las 11:00 a. m. Si necesitas más tiempo, el late check-out hasta las 12:00 m. cuesta COP 100.000 y está sujeto a disponibilidad.';
 const REGLA_EARLY = 'El check-in es desde las 3:00 p. m. Si necesitas entrar antes, el early check-in desde las 2:00 p. m. cuesta COP 100.000 y está sujeto a disponibilidad.';
@@ -1546,6 +1562,22 @@ test('reportar_problema_estadia: solo con estadía, nunca en la demo ni a un ali
   assert.match(con, /reportar_problema_estadia/);
   assert.match(con, /Nunca ofrezcas nada a cambio/);
   assert.doesNotMatch(sin, /reportar_problema_estadia/);
+});
+
+// QUEDARSE MÁS (teo-cola #678): la herramienta solo a quien tiene estadía; la instrucción prohíbe cotizar.
+test('pedir_quedarse_mas: solo con estadía, nunca en la demo ni a un aliado; la instrucción prohíbe cotizar', () => {
+  const n = (o) => herramientasDeVoz(o).map((t) => t.name);
+  assert.equal(n({ sinEstadia: false, salida: null }).includes('pedir_quedarse_mas'), true);
+  assert.equal(n({ sinEstadia: true, salida: null }).includes('pedir_quedarse_mas'), false);
+  assert.equal(n({ sinEstadia: false, paqueteMagia: true }).includes('pedir_quedarse_mas'), false);
+  assert.equal(n({ aliado: true }).includes('pedir_quedarse_mas'), false);
+  const con = instruccionesCamiVoz({ hoy: '2026-12-02', lateCheckout: true });
+  const sin = instruccionesCamiVoz({ hoy: '2026-12-02', lateCheckout: false });
+  assert.match(con, /pedir_quedarse_mas/);
+  assert.match(con, /Nunca cotices/);
+  assert.doesNotMatch(sin, /pedir_quedarse_mas/);
+  const def = herramientasDeVoz({ sinEstadia: false, salida: null }).find((t) => t.name === 'pedir_quedarse_mas');
+  assert.deepEqual(Object.keys(def.parameters.properties).sort(), ['desde', 'hasta', 'noches_mas']);
 });
 
 // CO-ANFITRIÓN (PMS migración 1785; paridad dominio 25): huésped de Airbnb de un
