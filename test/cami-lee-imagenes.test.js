@@ -299,3 +299,77 @@ test('privacidad: un nombre visto en una imagen nunca se toma como nombre del hu
     sinNombreDeImagen: turnoSinNombre({ text: 'Soy Laura Gómez' }, 'Soy Laura Gómez') });
   assert.equal(enviados[1].interpretation.guest_name, 'Laura Gómez');
 });
+
+// PDF ENTRANTE (2026-12-02; lead 483, RUT en PDF). Mismo camino que la imagen.
+const { MARCADOR_DOCUMENTO, PDF_MAX_BYTES, paginasDePdf, pdfLeible } = require('../lib/pilot/inbound-image-reader');
+const pdfB64 = (paginas = 1, extra = '') => Buffer.from(`%PDF-1.4\n1 0 obj<</Type/Pages/Count ${paginas}>>endobj\n`
+  + Array.from({ length: paginas }, (_, i) => `${i + 2} 0 obj<</Type /Page>>endobj\n`).join('') + extra + '%%EOF').toString('base64');
+const PDF = (o = {}) => ({ tipo: 'document', estado: 'guardado', mime_type: 'application/pdf', contenido_base64: pdfB64(2), ...o });
+
+test('PDF de venta: se manda como bloque document, la lectura entra al texto del turno y se tachan numeros largos', async () => {
+  const log = logger();
+  const client = clienteFalso([{ categoria: 'solicitud', lectura: 'Cotización: del 1 al 30 de enero para 2 personas, $3.300.000 al mes. Cuenta 123456789012, cel 300 123 4567.' }]);
+  const reader = new InboundImageReader({ client, model: 'm', logger: log });
+  const burst = createImageBurst();
+  const adjunto = PDF({ filename: 'cotizacion.pdf' });
+  const entrada = iniciarLectura({ reader, burst, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto, begin: { leer_imagen: true } });
+  assert.ok(entrada);
+  const turno = await prepararTurnoImagen({ burst, phone: TEL, raw: MARCADOR_DOCUMENTO, entrada, logger: log });
+  const bloque = client.llamadas[0].messages[0].content[0];
+  assert.deepEqual(bloque, { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: adjunto.contenido_base64 } });
+  assert.match(turno.text, /\[Lo que se lee en la imagen que envió el cliente\] \(PDF\) Cotización: del 1 al 30 de enero/);
+  assert.match(turno.text, /\$3\.300\.000/);
+  assert.doesNotMatch(turno.text, /123456789012|300 123 4567/);
+  assert.deepEqual(turno.lecturaImagen, { categoria: 'solicitud' });
+  assert.ok(log.lineas.every((l) => !/enero|3\.300/.test(l)), 'el log nunca lleva el texto leido');
+});
+
+test('PDF de RUT o cedula: categoria sola, texto descartado, marcador de siempre (flujo de hoy)', async () => {
+  const client = clienteFalso([{ categoria: 'documento_identidad', lectura: 'RUT NIT 900123456-7 ROLANDO SAS' }]);
+  const reader = new InboundImageReader({ client, model: 'm', logger: logger() });
+  const burst = createImageBurst();
+  const entrada = iniciarLectura({ reader, burst, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto: PDF(), begin: { leer_imagen: true } });
+  const turno = await prepararTurnoImagen({ burst, phone: TEL, raw: MARCADOR_DOCUMENTO, entrada });
+  assert.equal(turno.text, MARCADOR_DOCUMENTO);
+  assert.deepEqual(turno.lecturaImagen, { categoria: 'documento_identidad' });
+  assert.equal(turno.superadoPorRafaga, null);
+  assert.match(client.llamadas[0].system, /RUT/);
+});
+
+test('PDF fuera de limites o no PDF: sin llamada al modelo y marcador como hoy', async () => {
+  const client = clienteFalso([{ categoria: 'solicitud', lectura: 'x' }]);
+  const reader = new InboundImageReader({ client, model: 'm', logger: logger() });
+  const grande = PDF({ contenido_base64: Buffer.alloc(PDF_MAX_BYTES + 10, 0x20).toString('base64') });
+  const casos = {
+    'más de 5 MB': grande,
+    'más de 10 páginas': PDF({ contenido_base64: pdfB64(11) }),
+    'sin firma %PDF': PDF({ contenido_base64: Buffer.from('hola, no soy un pdf').toString('base64') }),
+    'mime de Word': PDF({ mime_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
+    'no guardado': PDF({ estado: 'demasiado_grande' })
+  };
+  for (const [nombre, adjunto] of Object.entries(casos)) {
+    assert.equal(reader.puedeLeer(adjunto), false, nombre);
+    assert.deepEqual(await reader.leer(adjunto), { categoria: 'no_leida', lectura: null, motivo: 'no_leible' }, nombre);
+    const burst = createImageBurst();
+    const entrada = iniciarLectura({ reader, burst, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto, begin: { leer_imagen: true } });
+    const t = await prepararTurnoImagen({ burst, phone: TEL, raw: MARCADOR_DOCUMENTO, entrada });
+    assert.equal(t.text, MARCADOR_DOCUMENTO, nombre);
+    assert.notEqual(t.lecturaImagen?.categoria, 'solicitud', nombre);
+  }
+  assert.equal(client.llamadas.length, 0);
+  assert.equal(paginasDePdf(pdfB64(3)), 3);
+  assert.equal(pdfLeible(PDF({ contenido_base64: pdfB64(10) })), true);
+});
+
+test('PDF con el flag apagado (el PMS no pide leer): sin llamada ni cambio; un fallo del modelo no rompe el turno', async () => {
+  const client = clienteFalso([{ categoria: 'solicitud', lectura: 'x' }]);
+  const reader = new InboundImageReader({ client, model: 'm', logger: logger() });
+  const burst = createImageBurst();
+  for (const begin of [null, {}, { leer_imagen: false }]) {
+    assert.equal(iniciarLectura({ reader, burst, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto: PDF(), begin }), null);
+  }
+  assert.equal(client.llamadas.length, 0);
+  const roto = { messages: { async create() { throw Object.assign(new Error('boom'), { status: 529 }); } } };
+  assert.deepEqual(await new InboundImageReader({ client: roto, model: 'm', logger: logger() }).leer(PDF()),
+    { categoria: 'no_leida', lectura: null, motivo: 'fallo' });
+});
