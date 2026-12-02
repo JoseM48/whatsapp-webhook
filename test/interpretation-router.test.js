@@ -170,6 +170,41 @@ test('el lead del contexto del PMS va a las tools como tramo_lead_id y nunca a l
   assert.deepEqual(legacy.calls[0].context, { x: 1 });
 });
 
+// CASO-0569 t13 / CASO-0165 t10 (r4b; paridad dominio 25 con la llamada, call-manager.js): el chat
+// manda el lead como lead_id a check_availability y quote_stay (reserva propia, salida fijada,
+// excepciones por lead); a get_policy y search_commercial_knowledge no (siguen como hoy).
+test('chat: check_availability y quote_stay reciben lead_id del PMS; las demás tools no', async () => {
+  const vistos = [];
+  let n = 0;
+  const llamadas = [
+    { id: 't1', name: 'check_availability', arguments: { arrival_date: '2026-12-10', nights: 3, guests: 1 }, _raw: {} },
+    { id: 't2', name: 'quote_stay', arguments: { arrival_date: '2026-12-10', nights: 3 }, _raw: {} },
+    { id: 't3', name: 'get_policy', arguments: { policy_key: 'salida_late_checkout_v1' }, _raw: {} },
+    { id: 't4', name: 'search_commercial_knowledge', arguments: { topics: ['parking'] }, _raw: {} }
+  ];
+  const pedidos = [];
+  const provider = { name: 'openai', model: 'modelo-de-prueba', structured: async (req) => { pedidos.push(JSON.stringify(req)); return (++n === 1
+    ? { output: null, tool_calls: llamadas, usage: {}, meta: {} }
+    : { output: V2_MINIMO, tool_calls: [], usage: { input_tokens: 1, output_tokens: 1 } }); } };
+  const router = createInterpretationRouter({ legacyAi: legacySpy(), provider,
+    pmsClient: { conversationalTool: async (tool, args, context) => { vistos.push({ tool, args, context }); return { status: 'ok', data: {} }; } },
+    env: ON, logger: silencio });
+  await router.interpret({ text: 'quiero correr mis fechas al 10', phone: TEST_PHONE, today: '2026-12-02', context: { lead_id: 440 } });
+  const por = Object.fromEntries(vistos.map((v) => [v.tool, v]));
+  assert.equal(por.check_availability.context.lead_id, 440);
+  assert.equal(por.check_availability.context.tramo_lead_id, 440);
+  assert.equal(por.quote_stay.context.lead_id, 440);
+  assert.equal(por.get_policy.context.lead_id, undefined);
+  assert.equal(por.search_commercial_knowledge.context.lead_id, undefined);
+  // El lead nunca va como argumento ni al modelo.
+  assert.ok(vistos.every((v) => !('lead_id' in (v.args || {}))));
+  assert.ok(pedidos.every((p) => !p.includes('440')), 'el modelo no ve el lead');
+  // Sin lead en el contexto: ninguna tool recibe lead_id.
+  vistos.length = 0; n = 0;
+  await router.interpret({ text: 'hola', phone: TEST_PHONE, today: '2026-12-02', context: {} });
+  assert.ok(vistos.length > 0 && vistos.every((v) => v.context.lead_id === undefined));
+});
+
 test('el ejecutor pasa el contexto del llamante, no el del modelo', async () => {
   let visto = null;
   const executor = createPmsToolExecutor({

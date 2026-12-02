@@ -347,3 +347,26 @@ test('A22: llamadas apagadas en fase 1, excepción temporal de paridad declarada
   const { instruccionesCamiVoz } = require('../lib/voz/cami-voz');
   assert.match(String(instruccionesCamiVoz({ hoy: '2026-11-23' })), /Miu La Frontera/);
 });
+
+// CASO-0569 t13 / CASO-0165 t10 (r4b, 2026-12-02). (1) El chat manda el lead a check_availability y
+// quote_stay como la llamada (lead_id). (2) El huésped de Airbnb que corre sus fechas: el chat abre CAMBIO DE
+// FECHAS para el equipo; la llamada usa pedir_persona con motivo "cambio de fechas: " (el PMS lo registra igual,
+// voz-llamadas alertarLlamadaVoz) y el guion ya no lo manda a Airbnb (antes: dos órdenes opuestas).
+test('huésped de Airbnb que corre sus fechas: la llamada usa el cambio de fechas como el chat, sin orden opuesta (r4b)', () => {
+  const { instruccionesCamiVoz } = require('../lib/voz/cami-voz');
+  for (const huespedAirbnb of [true, false]) {
+    const t = instruccionesCamiVoz({ hoy: '2026-12-02', huespedAirbnb });
+    const texto = Array.isArray(t) ? t.join('\n') : String(t);
+    assert.doesNotMatch(texto, /cambios o pagos/i, 'el cambio de fechas de una reserva de Airbnb ya no se remite a Airbnb');
+    assert.match(texto, /correr o mover las fechas de esa reserva, no lo confirmes ni cotices: usa pedir_persona con motivo "cambio de fechas: "/);
+  }
+});
+
+test('chat y llamada mandan el lead a check_availability y quote_stay (r4b, paridad del contexto de tools)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const router = fs.readFileSync(path.join(__dirname, '../lib/pilot/llm/interpretation-router.js'), 'utf8');
+  const voz = fs.readFileSync(path.join(__dirname, '../lib/voz/call-manager.js'), 'utf8');
+  assert.match(router, /check_availability: \{ lead_id: tramoLeadId \}, quote_stay: \{ lead_id: tramoLeadId \}/);
+  assert.match(voz, /item\.name === 'get_policy' \|\| item\.name === 'quote_stay' \|\| item\.name === 'check_availability'/);
+});
