@@ -24,14 +24,15 @@ const { crearSalidaPorNumero } = require('../lib/pilot/numero-propiedad');
 const sha = (t) => crypto.createHash('sha256').update(typeof t === 'string' ? t : JSON.stringify(t)).digest('hex');
 
 // Huellas de la base 1eb0a0c (antes de P6). Si cambia un prompt de Miu a propósito, se
-// actualiza aquí en el mismo commit (y se revisa que A22 siga limpio).
+// actualiza aquí en el mismo commit (y se revisa que A22 siga limpio). CASO-0613 (2-dic): writer, comprensión y
+// esquema v2 cambian a propósito (salida fijada por el huésped).
 const HUELLAS_MIU = {
-  writer: '14adf9105de20b39ae31b57bba5e10e4f08ed71bf0dc3ca3ec66028662e1facb',
-  comprension: 'fa67e4009bc42a5aa2cec50a5724179c13a4f7d6079e39801343e065ff66da06',
+  writer: '0943d32bfeb46a7c576569ec794a3206458f519ddfe61913b6573f351c540031',
+  comprension: 'dd57575f58e0f8d74f44caab8e6dcb82fcc1c073720c39dec2cf70d0224906ed',
   interpretacion: '0281a52deb05c59ac616eaa281dc1e20adbb80315dfbfdcbce9557d1497320e7',
   redaccion: '7866fa7da6b519b5a98a968d91967c8f6d7158deb4fa9e782a60e3a467b0e1e2',
   reescritura_es: '3843a22dd179b749fae15097c8b0904482031766163d5843fced9c92eb998007',
-  esquema_v2: '014e800d55b1da29682d1feda1a2306fee863edeeb9c545fa01c9559f33d6c23',
+  esquema_v2: '856194fc4e25394529f36493ef7f0979e5644b3b298a365d3123840a691d0248',
   esquema_v1: '90e7cd28eee6b4f2ca1f5c4053797949670c5d94ea212b8d3b78968bde5aa00e'
 };
 
