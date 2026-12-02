@@ -199,7 +199,21 @@ test('chat: check_availability y quote_stay reciben lead_id del PMS; las demás 
   // El lead nunca va como argumento ni al modelo.
   assert.ok(vistos.every((v) => !('lead_id' in (v.args || {}))));
   assert.ok(pedidos.every((p) => !p.includes('440')), 'el modelo no ve el lead');
+  // Revisión P2-4: la instrucción de reserva propia escrita para la llamada (pedir_persona) no llega al
+  // intérprete del chat; el dato reserva_propia sí.
+  vistos.length = 0; n = 0; pedidos.length = 0;
+  const router2 = createInterpretationRouter({ legacyAi: legacySpy(), provider: { ...provider, structured: async (req) => { pedidos.push(JSON.stringify(req)); return (++n === 1
+      ? { output: null, tool_calls: [llamadas[0]], usage: {}, meta: {} }
+      : { output: V2_MINIMO, tool_calls: [], usage: { input_tokens: 1, output_tokens: 1 } }); } },
+    pmsClient: { conversationalTool: async () => ({ status: 'ok', data: { available: [], reserva_propia: { reserva_id: 7, apartment_code: 'LF-904' } },
+      instruccion: 'Si quiere cambiar las fechas de su reserva, usa pedir_persona con motivo "cambio de fechas: "' }) },
+    env: ON, logger: silencio });
+  await router2.interpret({ text: 'quiero correr mis fechas', phone: TEST_PHONE, today: '2026-12-02', context: { lead_id: 440 } });
+  assert.ok(pedidos.length >= 2);
+  assert.ok(!pedidos[1].includes('pedir_persona'), 'el intérprete del chat no recibe la orden de la llamada');
+  assert.ok(pedidos[1].includes('SU PROPIA reserva') && pedidos[1].includes('LF-904'));
   // Sin lead en el contexto: ninguna tool recibe lead_id.
+  n = 0;
   vistos.length = 0; n = 0;
   await router.interpret({ text: 'hola', phone: TEST_PHONE, today: '2026-12-02', context: {} });
   assert.ok(vistos.length > 0 && vistos.every((v) => v.context.lead_id === undefined));
