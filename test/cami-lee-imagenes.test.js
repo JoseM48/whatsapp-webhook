@@ -410,18 +410,32 @@ test('RUT de persona natural, cedula o NIT que no es de empresa: categoria sola,
   }
   assert.equal(datosRutEmpresa({ nit: '8001234563', razon_social: 'X SAS' }), null, 'sin guion y digito');
   assert.match(datosRutEmpresa({ nit: '800 123 456 - 3', razon_social: 'Acme  SAS' }), /NIT 800123456-3; razón social Acme SAS$/);
-  // Razon social contaminada (nombre del representante, direccion, cedula con puntos, celular): solo el NIT.
-  for (const sucia of ['Carlos Ruiz Gómez', 'Acme SAS Calle 10 #5-3', 'Acme SAS 52.123.456', 'Acme SAS 3001234567', 'Acme SAS rep. legal Juan', 'Acme SAS x@y.co']) {
+  // Razon social contaminada ANTES de la forma juridica o sin ella (nombre del representante, direccion): solo el NIT.
+  for (const sucia of ['Carlos Ruiz Gómez', 'Calle 10 #5-3 Acme SAS', 'Juan Pérez cc 52.123.456 Acme SAS', 'Inversiones Kra 43 10 20']) {
     assert.equal(datosRutEmpresa({ nit: '800123456-3', razon_social: sucia }), '(RUT de empresa, para facturar) NIT 800123456-3; razón social no legible, pídela en texto', sucia);
+  }
+  // Revision 3-dic, pedido 3: lo que sigue a la forma juridica (persona, direccion con Cr/Kra/Dg, barrio, ciudad,
+  // cedula, celular, correo) se corta: pasa solo hasta el sufijo.
+  for (const [sucia, limpia] of [['Acme SAS Calle 10 #5-3', 'Acme SAS'], ['Acme SAS 52.123.456', 'Acme SAS'], ['Acme SAS 3001234567', 'Acme SAS'],
+    ['Acme SAS rep. legal Juan', 'Acme SAS'], ['Acme SAS x@y.co', 'Acme SAS'], ['Hoteles del Río S.A.S. Juan Pérez Gómez', 'Hoteles del Río S.A.S.'],
+    ['Inversiones ABC Ltda. Cr 43A 10 20', 'Inversiones ABC Ltda.'], ['Grupo XYZ S.A. Dg 75 Laureles Medellín', 'Grupo XYZ S.A.'], ['Constructora Uno SA Kra 80', 'Constructora Uno SA']]) {
+    assert.equal(datosRutEmpresa({ nit: '800123456-3', razon_social: sucia }), `(RUT de empresa, para facturar) NIT 800123456-3; razón social ${limpia}`, sucia);
   }
 });
 
 test('RUT que el modelo clasifica como "solicitud": solo la categoria, nunca el texto (revision 2-dic, pedido 2)', async () => {
-  for (const lectura of ['RUT de Juan Pérez, cédula 52.123.456, Calle 10 #5', 'Registro Único Tributario DIAN, representante legal Ana', 'pasaporte AB123']) {
+  for (const lectura of ['RUT de Juan Pérez, cédula 52.123.456, Calle 10 #5', 'Registro Único Tributario DIAN, representante legal Ana', 'pasaporte AB123',
+    // Revision 3-dic, pedido 5: R.U.T. con puntos, NIT de persona, Rep. legal, cedula de Nombre.
+    'R.U.T. de Pedro, 2 noches', 'NIT 79123456-2 Pedro', 'Rep. legal Ana; reserva 2 noches', 'Cédula de Juan Pérez']) {
     const { turno } = await turnoConModelo({ categoria: 'solicitud', lectura });
     assert.equal(turno.text, MARCADOR_DOCUMENTO, lectura);
     assert.deepEqual(turno.lecturaImagen, { categoria: 'documento_identidad' });
   }
   const { turno } = await turnoConModelo({ categoria: 'solicitud', lectura: 'Quiere 2 aptos del 10 al 20 de enero' });
   assert.match(turno.text, /Quiere 2 aptos/);
+  // Al reves: un PDF de requisitos que pide la cedula o el pasaporte (sin numero ni nombre) SI se lee.
+  for (const lectura of ['Requisitos: presentar cédula al ingreso, llegada 3 pm, 2 personas', 'Llevar pasaporte vigente; 10 al 20 de enero']) {
+    const r = await turnoConModelo({ categoria: 'solicitud', lectura });
+    assert.match(r.turno.text, /\(PDF\)/, lectura);
+  }
 });

@@ -61,23 +61,25 @@ function xlsx(filas, metodo = 8) {
 const adj = (buf, extra = {}) => ({ tipo: 'document', estado: 'guardado', mime_type: MIME_XLSX, filename: 'huespedes.xlsx',
   contenido_base64: buf.toString('base64'), ...extra });
 
-test('xlsx: primeras filas como texto tabular, con el nombre de la hoja y los digitos largos tachados', () => {
+test('xlsx: filas como texto tabular, sin el nombre de la hoja y con los digitos largos tachados', () => {
   const filas = [['Cuarto', 'Llegada', 'Noches', 'Referencia'], ['A1', '2027-01-10', 30, '1032456789'], ['A2', '2027-01-10', 30, 'cc 9876543']];
   for (const metodo of [8, 0]) {
     const t = textoDeHoja(adj(xlsx(filas, metodo)));
-    assert.match(t, /^Hoja "Huéspedes & fechas":/);
-    assert.match(t, /Cuarto \| Llegada \| Noches \| Referencia/);
-    assert.match(t, /A1 \| 2027-01-10 \| 30 \| \[número omitido\]/);
-    assert.doesNotMatch(t, /1032456789|9876543/);
+    assert.match(t, /^Hoja 1:\n/);
+    assert.doesNotMatch(t, /Huéspedes/, 'el nombre de la hoja no pasa: puede ser el de una persona');
+    assert.match(t, /Cuarto \| Llegada \| Noches\nA1 \| 2027-01-10 \| 30\nA2 \| 2027-01-10 \| 30\n/);
+    assert.match(t, /\(1 columna con texto libre o datos de personas, omitida\)$/, 'la columna de solo documentos se quita');
+    assert.doesNotMatch(t, /1032456789|9876543|Referencia/);
   }
 });
 
 test('xlsx: tope de filas, columnas y celdas; zip mal formado, .xls y archivo grande devuelven null', () => {
-  const filas = Array.from({ length: 80 }, (_, i) => Array.from({ length: 14 }, (_, c) => (c === 0 ? `f${i}` : c === 1 && i === 0 ? 'x'.repeat(100) : 'y')));
+  const filas = Array.from({ length: 80 }, (_, i) => Array.from({ length: 14 }, (_, c) => (c === 0 ? i + 1 : c === 1 && i === 0 ? '9'.repeat(100) : 7)));
   const t = textoDeHoja(adj(xlsx(filas)));
   assert.equal(t.split('\n').length, 31, '1 linea de hoja + 30 filas');
   assert.ok(t.length <= 1800);
-  assert.doesNotMatch(t, /x{61}/);
+  assert.equal(t.split('\n')[2].split(' | ').length, 12, '12 columnas');
+  assert.doesNotMatch(t, /9{61}/);
   assert.equal(textoDeHoja(adj(Buffer.from('PK\x03\x04basura'))), null);
   const xls = Buffer.concat([Buffer.from([0xD0, 0xCF, 0x11, 0xE0]), Buffer.alloc(100)]);
   assert.equal(tipoDeHoja(adj(xls, { mime_type: 'application/vnd.ms-excel', filename: 'a.xls' })), null);
@@ -85,32 +87,48 @@ test('xlsx: tope de filas, columnas y celdas; zip mal formado, .xls y archivo gr
   assert.equal(tipoDeHoja({ ...adj(xlsx([['a']])), estado: 'no_descargado' }), null);
 });
 
-test('csv: separador ; o , y comillas; correos y telefonos tachados', () => {
+test('csv: separador ; o , y comillas; correos y telefonos no pasan', () => {
   const csv = (txt, extra) => adj(Buffer.from(txt), { mime_type: 'text/csv', filename: 'x.csv', ...extra });
-  const t = textoDeHoja(csv('Cuarto;Correo;Celular;Valor\n"A; 1";ana@correo.co;300 123 4567;$3.300.000\n'));
-  assert.match(t, /Cuarto \| \[columna omitida\] \| \[columna omitida\] \| Valor/);
-  assert.match(t, /A; 1 \|  \|  \| \$3\.300\.000/);
-  assert.equal(textoDeHoja(csv('a,b\n1,2', { mime_type: 'application/vnd.ms-excel' })), 'a | b\n1 | 2');
+  const t = textoDeHoja(csv('Cuarto;Correo;Celular;Valor\n"A; 1";ana@correo.co;300 123 4567;$3.300.000\n"LF-301";b@c.co;3001234567;450000\n'));
+  assert.match(t, /^Cuarto \| Valor\n \| \$3\.300\.000\nLF-301 \| 450000\n\(2 columnas con texto libre o datos de personas, omitidas\)$/);
+  assert.doesNotMatch(t, /ana@|correo\.co|300 123|3001234567/);
+  assert.equal(textoDeHoja(csv('noches,personas\n1,2', { mime_type: 'application/vnd.ms-excel' })), 'noches | personas\n1 | 2');
 });
 
-test('hoja entra al turno como lectura (igual que PDF), sin llamar al modelo; sin flag no se lee', async () => {
+test('hoja entra al turno como lectura (igual que PDF), sin llamar al modelo; sin leer_imagen o sin leer_hoja no se lee', async () => {
   const client = { llamadas: [], messages: { async create() { this.llamadas.push(1); return {}; } } };
   const reader = new InboundImageReader({ client, model: 'm', logger: SILENCIO });
   const burst = createImageBurst();
   const a = adj(xlsx([['Cuarto', 'Noches'], ['Ana', 30]]));
   assert.equal(iniciarLectura({ reader, burst, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto: a, begin: {} }), null);
-  const entrada = iniciarLectura({ reader, burst, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto: a, begin: { leer_imagen: true } });
+  // Palanca propia de las hojas (CASO-0629, auditor 3-dic): leer_imagen sin leer_hoja (PMS anterior, clave ausente o
+  // apagada) = no se lee, categoria no_leida y el marcador de siempre.
+  for (const begin of [{ leer_imagen: true }, { leer_imagen: true, leer_hoja: false }, { leer_imagen: true, leer_hoja: 'true' }]) {
+    const b0 = createImageBurst();
+    const e0 = iniciarLectura({ reader, burst: b0, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto: a, begin });
+    assert.deepEqual(await e0.promesa, { categoria: 'no_leida', lectura: null, motivo: 'hojas_apagadas' });
+    const t0 = await prepararTurnoImagen({ burst: b0, phone: TEL, raw: MARCADOR_DOCUMENTO, entrada: e0 });
+    assert.equal(t0.text, MARCADOR_DOCUMENTO);
+    assert.deepEqual(t0.lecturaImagen, { categoria: 'no_leida' });
+  }
+  const entrada = iniciarLectura({ reader, burst, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto: a, begin: { leer_imagen: true, leer_hoja: true } });
   const turno = await prepararTurnoImagen({ burst, phone: TEL, raw: MARCADOR_DOCUMENTO, entrada });
-  assert.match(turno.text, /\(hoja de cálculo\)\nHoja "Huéspedes & fechas":\nCuarto \| Noches\nAna \| 30/);
+  assert.match(turno.text, /\(hoja de cálculo\)\nHoja 1:\nCuarto \| Noches\n \| 30/);
+  assert.doesNotMatch(turno.text, /Ana/, 'un nombre en la columna de habitacion no pasa');
   assert.deepEqual(turno.lecturaImagen, { categoria: 'solicitud' });
   assert.equal(client.llamadas.length, 0);
   // Hoja ilegible: no se lee y queda el marcador de siempre.
   const mala = adj(Buffer.from('PK\x03\x04basura'));
   const b2 = createImageBurst();
-  const e2 = iniciarLectura({ reader, burst: b2, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto: mala, begin: { leer_imagen: true } });
+  const e2 = iniciarLectura({ reader, burst: b2, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto: mala, begin: { leer_imagen: true, leer_hoja: true } });
   assert.deepEqual(await e2.promesa, { categoria: 'otro', lectura: null });
   const t2 = await prepararTurnoImagen({ burst: b2, phone: TEL, raw: MARCADOR_DOCUMENTO, entrada: e2 });
   assert.equal(t2.text, MARCADOR_DOCUMENTO);
+  // La palanca no toca imagenes ni PDF: un PDF con leer_imagen sin leer_hoja se sigue leyendo con el modelo.
+  const pdfClient = { messages: { async create() { return { content: [{ type: 'text', text: JSON.stringify({ categoria: 'solicitud', lectura: '2 noches en enero', nit: null, razon_social: null }) }] }; } } };
+  const r2 = new InboundImageReader({ client: pdfClient, model: 'm', logger: SILENCIO });
+  const pdf = { tipo: 'document', estado: 'guardado', mime_type: 'application/pdf', contenido_base64: Buffer.from('%PDF-1.4 x').toString('base64') };
+  assert.deepEqual(await r2.leer(pdf), { categoria: 'solicitud', lectura: '(PDF) 2 noches en enero' });
 });
 
 function payload(message) {
@@ -160,14 +178,53 @@ test('xlsx malicioso: XML sin cerrar de 1 MB no congela (tope 300 KB y lectura l
   assert.equal(textoDeHoja(adj(buf2)), null);
 });
 
-test('hoja: las columnas de personas y las direcciones no pasan; documentos con puntos tampoco', () => {
+test('hoja: falla cerrado; ningun nombre, direccion, documento ni texto libre llega al modelo (revision 3-dic, pedidos 1 y 4)', () => {
+  const csv = (txt) => textoDeHoja(adj(Buffer.from(txt), { mime_type: 'text/csv', filename: 'x.csv' }));
+  const NOMBRES = /Ana|Luis|Pérez|Gómez|Bea|Carl|Dan|Eve|Fay|Hal|Juan|María|Pedro|Ruiz|Empresa|Cr 43A|Calle|Laureles/;
+  // Encabezados de personas conocidos y desconocidos; documentos con puntos; direccion en la primera fila.
   const filas = [['Nombre', 'Cédula', 'Teléfono', 'Llegada', 'Unidades', 'Notas'],
     ['Ana Pérez', '52.123.456', '3001234567', '2027-01-10', 2, 'Calle 10 #5-3'],
     ['Luis Gómez', '1.032.456.789', 'x', '2027-01-11', 1, 'quiere piso alto 52.123.456']];
   const t = textoDeHoja(adj(xlsx(filas)));
-  assert.doesNotMatch(t, /Ana|Luis|Pérez|Gómez|52\.123|1\.032|3001234567|Calle/);
-  assert.match(t, /2027-01-10 \| 2 \| \[omitido\]/);
-  assert.match(t, /quiere piso alto \[número omitido\]/);
+  assert.doesNotMatch(t, NOMBRES);
+  assert.doesNotMatch(t, /52\.123|1\.032|3001234567|piso alto/);
+  assert.match(t, /Llegada \| Unidades\n2027-01-10 \| 2\n2027-01-11 \| 1/);
+  // Titulo arriba del encabezado (lo normal en Excel) y encabezado "Cliente".
+  const titulo = csv('Reserva grupo Empresa Juan Pérez;;\nCliente;Llegada;Noches;Personas;Valor\nAna María Gómez;2027-01-10;30;2;$3.300.000\nPedro Ruiz;2027-02-01;15;1;1800000');
+  assert.doesNotMatch(titulo, NOMBRES);
+  assert.equal(titulo, 'Llegada | Noches | Personas | Valor\n2027-01-10 | 30 | 2 | $3.300.000\n2027-02-01 | 15 | 1 | 1800000\n(1 columna con texto libre o datos de personas, omitida)');
+  // Sin encabezado.
+  const sin = csv('Ana María Gómez;2027-01-10;30\nPedro Ruiz;2027-02-01;15');
+  assert.doesNotMatch(sin, NOMBRES);
+  assert.match(sin, /^2027-01-10 \| 30\n2027-02-01 \| 15/);
+  // Encabezados que la lista fija anterior no conocia; observaciones con nombres; direcciones sin "#" ni "calle".
+  const raros = csv('Responsable,Empleado,Participante,Name,Guest,Nombre_completo,NombreCompleto,Observaciones,Dirección rara,Fecha\nAna,Bea,Carl,Dan,Eve,Fay Gil,Hal Ito,viene con Juan Pérez,Cr 43A 10 20,10/01/2027\nLuis,Bea,Carl,Dan,Eve,Fay,Hal,Laureles,Dg 75 # 2,2027-01-11');
+  assert.doesNotMatch(raros, NOMBRES);
+  assert.doesNotMatch(raros, /Dg 75|Gil|Ito/);
+  assert.match(raros, /^Fecha\n10\/01\/2027\n2027-01-11\n\(9 columnas/);
+  // Habitacion: codigo o tipo pasa; un nombre en esa columna no.
+  assert.equal(csv('Habitación;Llegada\nLF-301;2027-01-10\nJuan;2027-01-11\ndoble;2027-01-12'), 'Habitación | Llegada\nLF-301 | 2027-01-10\n | 2027-01-11\ndoble | 2027-01-12');
+  // "Personas" es la cantidad de huespedes (pedido 4): pasa como numero; CC, C.C., Doc, ID, Móvil: sus numeros no.
+  const docs = csv('Fecha;Personas;CC;C.C.;Doc;ID;Móvil\n2027-01-10;3;1032456789;79.123.456;AB123456;1.032.456;300 123 4567');
+  assert.equal(docs, 'Fecha | Personas\n2027-01-10 | 3\n(5 columnas con texto libre o datos de personas, omitidas)');
+  assert.doesNotMatch(docs, /1032456789|79\.123|AB123|1\.032|300 123/);
+  // Serial de fecha de Excel en una columna de fecha: se vuelve fecha.
+  assert.match(textoDeHoja(adj(xlsx([['Llegada', 'Noches'], [46397, 3]]))), /2027-01-10 \| 3/);
+});
+
+test('hoja: el tachado va celda por celda; las fechas de la fila siguiente no se rompen (revision 3-dic, pedido 2)', () => {
+  const csv = (txt) => textoDeHoja(adj(Buffer.from(txt), { mime_type: 'text/csv', filename: 'x.csv' }));
+  assert.equal(csv('Fecha;Noches;Valor\n2027-01-10;3;450.000\n2027-12-11;2;300 000\n2028-01-05;4;1.200.000'),
+    'Fecha | Noches | Valor\n2027-01-10 | 3 | 450.000\n2027-12-11 | 2 | 300 000\n2028-01-05 | 4 | 1.200.000');
+});
+
+test('hoja: cada celda se recorta antes de filtrar; un CSV de 2 MB en una linea no tarda (revision 3-dic, pedido 6)', () => {
+  const csv = (txt) => textoDeHoja(adj(Buffer.from(txt), { mime_type: 'text/csv', filename: 'x.csv' }));
+  for (const linea of ['a;' + 'x'.repeat(1.9e6), '9'.repeat(1.9e6), ('1;'.repeat(950000))]) {
+    const inicio = Date.now();
+    csv(linea);
+    assert.ok(Date.now() - inicio < 100, 'tardo ' + (Date.now() - inicio) + ' ms');
+  }
 });
 
 test('contacto: sin wa_id usa el telefono y deja los ultimos 4 digitos; la palanca apagada deja el marcador', () => {
