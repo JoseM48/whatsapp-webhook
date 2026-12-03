@@ -68,7 +68,7 @@ test('una interpretación sin departure (modelo anterior) se proyecta igual que 
 });
 
 test('el prompt enseña las frases que la lista de palabras no veía (auditor de CASO-0613)', () => {
-  for (const frase of ['salgo el 9/01', 'debo salir el 9 enero', 'tengo vuelo de regreso el 9 de enero', 'me devuelvo el 9', 'hasta el 9', 'I need to leave on January 9', 'del 2 de diciembre al 9 de enero'])
+  for (const frase of ['salgo el 9/01', 'debo salir el 9 enero', 'tengo vuelo de regreso el 9 de enero', 'me devuelvo el 9', 'hasta el 9', 'I need to leave on January 9', 'my checkout is Jan 9th', 'I can stay until the 9th', 'salgo el 9', 'del 2 de diciembre al 9 de enero', 'from Dec 2 to Jan 9'])
     assert.ok(SYSTEM_PROMPT.includes(frase), frase);
   assert.match(WRITER_SYSTEM_PROMPT, /salida_fija is true/);
 });
