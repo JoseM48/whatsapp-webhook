@@ -76,6 +76,7 @@ const { createVozCallManager } = require('./lib/voz/call-manager');
 const { extractMetaCalls, isCallsOnlyPayload } = require('./lib/voz/call-events');
 const { createLlamadaEmergencia } = require('./lib/voz/llamada-saliente');
 const { crearManejadorLlamadaEmergencia } = require('./lib/voz/llamada-emergencia-ruta');
+const { crearManejadorTranscribir, MAX_CUERPO_BYTES: TRANSCRIBIR_MAX_CUERPO } = require('./lib/voz/transcribir-ruta');
 
 // Logs de variables críticas (sin exponer valores)
 console.log('ENV CHECK →', {
@@ -170,6 +171,22 @@ try {
 // Config general
 // ===============================
 const app = express();
+// CASO-0648: dictado del Contexto de «Mi celular». Va ANTES del parser general (tope de 1 MB): esta ruta admite el audio en base64.
+// Responde solo el texto; no guarda ni registra el audio ni el texto. Apagada si la transcripción de audio está apagada.
+const manejarTranscribir = crearManejadorTranscribir({
+  transcribirBuffer: (buf, mime) => inboundAudioTranscriber.transcribeBuffer(buf, mime),
+  habilitada: () => M0_AUDIO_TRANSCRIPTION_ENABLED
+});
+app.post('/internal/voz/transcribir', express.json({ limit: TRANSCRIBIR_MAX_CUERPO, verify: (req, _res, buffer) => { req.rawBody = Buffer.from(buffer); } }), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const r = await manejarTranscribir({ headers: req.headers, rawBody: req.rawBody, body: req.body });
+    res.status(r.status).json(r.body);
+  } catch (e) {
+    console.error('[transcribir] ruta_error', String(e?.message || e).slice(0, 80));
+    res.status(500).json({ ok: false, error: 'internal_error' });
+  }
+});
 app.use(express.json({
   limit: '1mb',
   verify: (req, _res, buffer) => { req.rawBody = Buffer.from(buffer); }
