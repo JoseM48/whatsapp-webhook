@@ -235,3 +235,70 @@ test('contacto: sin wa_id usa el telefono y deja los ultimos 4 digitos; la palan
   const [u] = extractMetaMessages(payload({ type: 'location', location: { latitude: 6.2, longitude: -75.5 } }));
   assert.equal(textoParaCami(u, m0CommercialText(u), { activo: false }), '[M0_UNSUPPORTED_INBOUND:location]');
 });
+
+// ---- Revision 4 (auditor externo R3, CASO-0629): entradas exactas del auditor ----
+const { celdaPermitida, filtrarFilas } = require('../lib/pilot/inbound-hoja');
+const { pareceDocumentoDePersona, razonSocialLimpia } = require('../lib/pilot/inbound-image-reader');
+
+test('R3 pedido 1: fechas con lista cerrada de meses; nombres que empiezan como un mes no pasan', () => {
+  for (const t of ['12 Mariana', '3 Marcos', 'Julian 30', 'Martinez 12', 'Mayra 9']) {
+    assert.equal(celdaPermitida(t, null), '', t);
+    assert.equal(celdaPermitida(t, 'fecha'), '', t);
+  }
+  for (const t of ['12 mar', '3 de julio', 'jul 30', '15 de diciembre de 2026', 'Dic. 5']) assert.equal(celdaPermitida(t, null), t, t);
+  const { filas } = filtrarFilas([['12 Mariana', 'Martinez 12', '12 mar']]);
+  assert.deepEqual(filas, [['12 mar']]);
+});
+
+test('R3 pedido 3: del encabezado solo se imprimen palabras del vocabulario; letras no latinas no pasan', () => {
+  const texto = filtrarFilas([['Fecha Иван', 'Valor 王伟', 'Noches'], ['12/12/2026', '450000', '3']]).filas.flat().join(' ');
+  assert.doesNotMatch(texto, /Иван|王伟/);
+  assert.match(texto, /Noches/);
+  const { filas } = filtrarFilas([['Fecha de llegada', 'Noches'], ['2027-01-10', '30']]);
+  assert.deepEqual(filas[0], ['Fecha de llegada', 'Noches']);
+});
+
+test('R3 pedido 5: en habitacion, letras pegadas o con guion; "Ana 12", "Eva 101" y "Cr 43A" no pasan', () => {
+  for (const t of ['Ana 12', 'Eva 101', 'Cr 43A']) assert.equal(celdaPermitida(t, 'habitacion'), '', t);
+  for (const t of ['LF-301', '301A', 'A-12']) assert.equal(celdaPermitida(t, 'habitacion'), t, t);
+});
+
+test('R3 pedido 4: precio de 7 a 9 digitos se tacha si la columna no tiene ningun valor con formato de dinero', () => {
+  assert.deepEqual(filtrarFilas([['Fecha', 'Valor'], ['12/12/2026', '10324567'], ['13/12/2026', '450000']]).filas,
+    [['Fecha', 'Valor'], ['12/12/2026', '[número omitido]'], ['13/12/2026', '450000']]);
+  assert.deepEqual(filtrarFilas([['Fecha', 'Valor'], ['12/12/2026', '3500000'], ['13/12/2026', '$450.000']]).filas,
+    [['Fecha', 'Valor'], ['12/12/2026', '3500000'], ['13/12/2026', '$450.000']]);
+  assert.deepEqual(filtrarFilas([['Valor'], ['1.500.000'], ['3500000']]).filas, [['Valor'], ['1.500.000'], ['3500000']]);
+});
+
+test('R3 pedido 2: la cara de una cedula o pasaporte delata aunque el modelo diga "solicitud"', () => {
+  for (const t of [
+    'Cédula de ciudadanía\nNombre Apellido\nFecha de nacimiento 12 mar 1990',
+    'CEDULA DE NOMBRE APELLIDO',
+    'PASAPORTE REPÚBLICA DE COLOMBIA Apellidos Perez Nombres Juan',
+    'Cédula: Nombre',
+    'cédula del titular Nombre Apellido',
+    'CÉDULA DE EXTRANJERÍA',
+    'República\nde Colombia',
+    'APELLIDOS\nGOMEZ',
+    'Fecha de\nnacimiento'
+  ]) assert.equal(pareceDocumentoDePersona(t), true, t);
+  for (const t of ['presentar cédula al ingreso', 'Requisitos: presentar cédula de cada huésped, 2 adultos, del 10 al 15 de diciembre'])
+    assert.equal(pareceDocumentoDePersona(t), false, t);
+});
+
+test('R3 pedido 2: lectura "solicitud" con texto de cedula -> documento_identidad, sin texto', async () => {
+  const client = { messages: { create: async () => ({ content: [{ type: 'text', text: JSON.stringify({
+    categoria: 'solicitud', lectura: 'CEDULA DE NOMBRE APELLIDO\nFecha de nacimiento 1990', nit: null, razon_social: null }) }] }) } };
+  const lector = new InboundImageReader({ client, model: 'm', logger: SILENCIO });
+  const r = await lector.leer({ tipo: 'image', estado: 'guardado', mime_type: 'image/jpeg', contenido_base64: Buffer.from('x').toString('base64') });
+  assert.deepEqual(r, { categoria: 'documento_identidad', lectura: null });
+});
+
+test('R3 pedido 7: el corte de razon social actua sobre la ultima forma juridica; abreviaturas de via solo con numero', () => {
+  assert.equal(razonSocialLimpia('Trans Caribe SAS'), 'Trans Caribe SAS');
+  assert.equal(razonSocialLimpia('Constructora CR SAS'), 'Constructora CR SAS');
+  assert.equal(razonSocialLimpia('Inversiones ABC SAS Juan Perez'), 'Inversiones ABC SAS');
+  assert.equal(razonSocialLimpia('Inversiones Cr 43 SAS'), null);
+  assert.equal(razonSocialLimpia('Hoteles XYZ SAS Cr 43A # 12-34'), 'Hoteles XYZ SAS');
+});
