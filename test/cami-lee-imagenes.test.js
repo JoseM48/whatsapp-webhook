@@ -6,7 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { InboundImageReader, createImageBurst, prepararTurnoImagen, iniciarLectura, registrarEntrega, registrarTextoEnRafaga, textoConLecturas,
+const { pareceDocumentoDePersona, InboundImageReader, createImageBurst, prepararTurnoImagen, iniciarLectura, registrarEntrega, registrarTextoEnRafaga, textoConLecturas,
   sanearLectura, MARCADOR_IMAGEN } = require('../lib/pilot/inbound-image-reader');
 const { createM0ClosedPilotDispatcher } = require('../lib/pilot/m0-closed-pilot');
 const { createVozCallManager } = require('../lib/voz/call-manager');
@@ -298,4 +298,144 @@ test('privacidad: un nombre visto en una imagen nunca se toma como nombre del hu
   await responder.processCaptured({ from: TEL, text: 'Soy Laura Gómez', messageId: 'w.2', today: '2026-10-23',
     sinNombreDeImagen: turnoSinNombre({ text: 'Soy Laura Gómez' }, 'Soy Laura Gómez') });
   assert.equal(enviados[1].interpretation.guest_name, 'Laura Gómez');
+});
+
+// PDF ENTRANTE (2026-12-02; lead 483, RUT en PDF). Mismo camino que la imagen.
+const { MARCADOR_DOCUMENTO, PDF_MAX_BYTES, paginasDePdf, pdfLeible } = require('../lib/pilot/inbound-image-reader');
+const pdfB64 = (paginas = 1, extra = '') => Buffer.from(`%PDF-1.4\n1 0 obj<</Type/Pages/Count ${paginas}>>endobj\n`
+  + Array.from({ length: paginas }, (_, i) => `${i + 2} 0 obj<</Type /Page>>endobj\n`).join('') + extra + '%%EOF').toString('base64');
+const PDF = (o = {}) => ({ tipo: 'document', estado: 'guardado', mime_type: 'application/pdf', contenido_base64: pdfB64(2), ...o });
+
+test('PDF de venta: se manda como bloque document, la lectura entra al texto del turno y se tachan numeros largos', async () => {
+  const log = logger();
+  const client = clienteFalso([{ categoria: 'solicitud', lectura: 'Cotización: del 1 al 30 de enero para 2 personas, $3.300.000 al mes. Cuenta 123456789012, cel 300 123 4567.' }]);
+  const reader = new InboundImageReader({ client, model: 'm', logger: log });
+  const burst = createImageBurst();
+  const adjunto = PDF({ filename: 'cotizacion.pdf' });
+  const entrada = iniciarLectura({ reader, burst, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto, begin: { leer_imagen: true } });
+  assert.ok(entrada);
+  const turno = await prepararTurnoImagen({ burst, phone: TEL, raw: MARCADOR_DOCUMENTO, entrada, logger: log });
+  const bloque = client.llamadas[0].messages[0].content[0];
+  assert.deepEqual(bloque, { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: adjunto.contenido_base64 } });
+  assert.match(turno.text, /\[Lo que se lee en la imagen que envió el cliente\] \(PDF\) Cotización: del 1 al 30 de enero/);
+  assert.match(turno.text, /\$3\.300\.000/);
+  assert.doesNotMatch(turno.text, /123456789012|300 123 4567/);
+  assert.deepEqual(turno.lecturaImagen, { categoria: 'solicitud' });
+  assert.ok(log.lineas.every((l) => !/enero|3\.300/.test(l)), 'el log nunca lleva el texto leido');
+});
+
+test('PDF de RUT o cedula: categoria sola, texto descartado, marcador de siempre (flujo de hoy)', async () => {
+  const client = clienteFalso([{ categoria: 'documento_identidad', lectura: 'RUT NIT 900123456-7 ROLANDO SAS' }]);
+  const reader = new InboundImageReader({ client, model: 'm', logger: logger() });
+  const burst = createImageBurst();
+  const entrada = iniciarLectura({ reader, burst, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto: PDF(), begin: { leer_imagen: true } });
+  const turno = await prepararTurnoImagen({ burst, phone: TEL, raw: MARCADOR_DOCUMENTO, entrada });
+  assert.equal(turno.text, MARCADOR_DOCUMENTO);
+  assert.deepEqual(turno.lecturaImagen, { categoria: 'documento_identidad' });
+  assert.equal(turno.superadoPorRafaga, null);
+  assert.match(client.llamadas[0].system, /RUT/);
+});
+
+test('PDF fuera de limites o no PDF: sin llamada al modelo y marcador como hoy', async () => {
+  const client = clienteFalso([{ categoria: 'solicitud', lectura: 'x' }]);
+  const reader = new InboundImageReader({ client, model: 'm', logger: logger() });
+  const grande = PDF({ contenido_base64: Buffer.alloc(PDF_MAX_BYTES + 10, 0x20).toString('base64') });
+  const casos = {
+    'más de 5 MB': grande,
+    'más de 10 páginas': PDF({ contenido_base64: pdfB64(11) }),
+    'sin firma %PDF': PDF({ contenido_base64: Buffer.from('hola, no soy un pdf').toString('base64') }),
+    'mime de Word': PDF({ mime_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
+    'no guardado': PDF({ estado: 'demasiado_grande' })
+  };
+  for (const [nombre, adjunto] of Object.entries(casos)) {
+    assert.equal(reader.puedeLeer(adjunto), false, nombre);
+    assert.deepEqual(await reader.leer(adjunto), { categoria: 'no_leida', lectura: null, motivo: 'no_leible' }, nombre);
+    const burst = createImageBurst();
+    const entrada = iniciarLectura({ reader, burst, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto, begin: { leer_imagen: true } });
+    const t = await prepararTurnoImagen({ burst, phone: TEL, raw: MARCADOR_DOCUMENTO, entrada });
+    assert.equal(t.text, MARCADOR_DOCUMENTO, nombre);
+    assert.notEqual(t.lecturaImagen?.categoria, 'solicitud', nombre);
+  }
+  assert.equal(client.llamadas.length, 0);
+  assert.equal(paginasDePdf(pdfB64(3)), 3);
+  assert.equal(pdfLeible(PDF({ contenido_base64: pdfB64(10) })), true);
+});
+
+test('PDF con el flag apagado (el PMS no pide leer): sin llamada ni cambio; un fallo del modelo no rompe el turno', async () => {
+  const client = clienteFalso([{ categoria: 'solicitud', lectura: 'x' }]);
+  const reader = new InboundImageReader({ client, model: 'm', logger: logger() });
+  const burst = createImageBurst();
+  for (const begin of [null, {}, { leer_imagen: false }]) {
+    assert.equal(iniciarLectura({ reader, burst, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto: PDF(), begin }), null);
+  }
+  assert.equal(client.llamadas.length, 0);
+  const roto = { messages: { async create() { throw Object.assign(new Error('boom'), { status: 529 }); } } };
+  assert.deepEqual(await new InboundImageReader({ client: roto, model: 'm', logger: logger() }).leer(PDF()),
+    { categoria: 'no_leida', lectura: null, motivo: 'fallo' });
+});
+
+// RUT DE EMPRESA (José Manuel, 2026-12-02): solo NIT y razon social; persona natural y demas documentos, como hoy.
+const { datosRutEmpresa } = require('../lib/pilot/inbound-image-reader');
+async function turnoConModelo(respuesta, adjunto = PDF()) {
+  const client = clienteFalso([respuesta]);
+  const log = logger();
+  const reader = new InboundImageReader({ client, model: 'm', logger: log });
+  const burst = createImageBurst();
+  const entrada = iniciarLectura({ reader, burst, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto, begin: { leer_imagen: true } });
+  return { turno: await prepararTurnoImagen({ burst, phone: TEL, raw: MARCADOR_DOCUMENTO, entrada }), log, client };
+}
+
+test('RUT de empresa: solo NIT con digito y razon social llegan al texto; nada mas del RUT; a PMS como solicitud', async () => {
+  const { turno, log, client } = await turnoConModelo({ categoria: 'rut_empresa', nit: '900.123.456-7', razon_social: 'ROLANDO CONSTRUCCIONES S.A.S.',
+    lectura: 'Dirección Calle 10 #5-5, tel 3001234567, rep. legal Juan Pérez, correo a@b.co' });
+  assert.match(turno.text, /\(RUT de empresa, para facturar\) NIT 900123456-7; razón social ROLANDO CONSTRUCCIONES S\.A\.S\./);
+  assert.doesNotMatch(turno.text, /Calle|3001234567|Juan|a@b\.co/);
+  assert.deepEqual(turno.lecturaImagen, { categoria: 'solicitud' });
+  assert.ok(log.lineas.every((l) => !/900123456|ROLANDO/.test(l)), 'el log no lleva el NIT ni la razon social');
+  assert.match(client.llamadas[0].system, /rut_empresa[\s\S]*RUT of a natural person is "documento_identidad"/);
+});
+
+test('RUT de persona natural, cedula o NIT que no es de empresa: categoria sola, texto descartado', async () => {
+  for (const r of [
+    { categoria: 'documento_identidad', lectura: 'RUT 1032456789-1 JUAN PEREZ', nit: '1032456789-1', razon_social: 'JUAN PEREZ' },
+    { categoria: 'rut_empresa', nit: '1032456789-1', razon_social: 'JUAN PEREZ' }, // el modelo se equivoco: NIT de persona
+    { categoria: 'rut_empresa', nit: '79123456-2', razon_social: 'PEDRO' },
+    { categoria: 'rut_empresa', nit: '900123456-7', razon_social: null },
+    { categoria: 'rut_empresa', nit: null, razon_social: 'ACME SAS' }
+  ]) {
+    const { turno } = await turnoConModelo(r);
+    assert.equal(turno.text, MARCADOR_DOCUMENTO, JSON.stringify(r));
+    assert.deepEqual(turno.lecturaImagen, { categoria: 'documento_identidad' });
+    assert.equal(turno.superadoPorRafaga, null);
+  }
+  assert.equal(datosRutEmpresa({ nit: '8001234563', razon_social: 'X SAS' }), null, 'sin guion y digito');
+  assert.match(datosRutEmpresa({ nit: '800 123 456 - 3', razon_social: 'Acme  SAS' }), /NIT 800123456-3; razón social Acme SAS$/);
+  // Razon social contaminada ANTES de la forma juridica o sin ella (nombre del representante, direccion): solo el NIT.
+  for (const sucia of ['Carlos Ruiz Gómez', 'Calle 10 #5-3 Acme SAS', 'Juan Pérez cc 52.123.456 Acme SAS', 'Inversiones Kra 43 10 20']) {
+    assert.equal(datosRutEmpresa({ nit: '800123456-3', razon_social: sucia }), '(RUT de empresa, para facturar) NIT 800123456-3; razón social no legible, pídela en texto', sucia);
+  }
+  // Revision 3-dic, pedido 3: lo que sigue a la forma juridica (persona, direccion con Cr/Kra/Dg, barrio, ciudad,
+  // cedula, celular, correo) se corta: pasa solo hasta el sufijo.
+  for (const [sucia, limpia] of [['Acme SAS Calle 10 #5-3', 'Acme SAS'], ['Acme SAS 52.123.456', 'Acme SAS'], ['Acme SAS 3001234567', 'Acme SAS'],
+    ['Acme SAS rep. legal Juan', 'Acme SAS'], ['Acme SAS x@y.co', 'Acme SAS'], ['Hoteles del Río S.A.S. Juan Pérez Gómez', 'Hoteles del Río S.A.S.'],
+    ['Inversiones ABC Ltda. Cr 43A 10 20', 'Inversiones ABC Ltda.'], ['Grupo XYZ S.A. Dg 75 Laureles Medellín', 'Grupo XYZ S.A.'], ['Constructora Uno SA Kra 80', 'Constructora Uno SA']]) {
+    assert.equal(datosRutEmpresa({ nit: '800123456-3', razon_social: sucia }), `(RUT de empresa, para facturar) NIT 800123456-3; razón social ${limpia}`, sucia);
+  }
+});
+
+test('RUT que el modelo clasifica como "solicitud": solo la categoria, nunca el texto (revision 2-dic, pedido 2)', async () => {
+  for (const lectura of ['RUT de Juan Pérez, cédula 52.123.456, Calle 10 #5', 'Registro Único Tributario DIAN, representante legal Ana', 'pasaporte AB123',
+    // Revision 3-dic, pedido 5: R.U.T. con puntos, NIT de persona, Rep. legal, cedula de Nombre.
+    'R.U.T. de Pedro, 2 noches', 'NIT 79123456-2 Pedro', 'Rep. legal Ana; reserva 2 noches', 'Cédula de Juan Pérez']) {
+    const { turno } = await turnoConModelo({ categoria: 'solicitud', lectura });
+    assert.equal(turno.text, MARCADOR_DOCUMENTO, lectura);
+    assert.deepEqual(turno.lecturaImagen, { categoria: 'documento_identidad' });
+  }
+  const { turno } = await turnoConModelo({ categoria: 'solicitud', lectura: 'Quiere 2 aptos del 10 al 20 de enero' });
+  assert.match(turno.text, /Quiere 2 aptos/);
+  // Al reves: un PDF de requisitos que pide la cedula o el pasaporte (sin numero ni nombre) SI se lee.
+  for (const lectura of ['Requisitos: presentar cédula al ingreso, llegada 3 pm, 2 personas', 'Llevar pasaporte vigente; 10 al 20 de enero']) {
+    const r = await turnoConModelo({ categoria: 'solicitud', lectura });
+    assert.match(r.turno.text, /\(PDF\)/, lectura);
+  }
 });
