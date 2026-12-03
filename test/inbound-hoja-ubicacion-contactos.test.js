@@ -279,8 +279,8 @@ test('R3 pedido 2: la cara de una cedula o pasaporte delata aunque el modelo dig
     'Cédula: Nombre',
     'cédula del titular Nombre Apellido',
     'CÉDULA DE EXTRANJERÍA',
-    'República\nde Colombia',
-    'APELLIDOS\nGOMEZ',
+    'República\nde Colombia\nNombres Ana',
+    'APELLIDOS\nGOMEZ\nNOMBRES\nANA',
     'Fecha de\nnacimiento'
   ]) assert.equal(pareceDocumentoDePersona(t), true, t);
   for (const t of ['presentar cédula al ingreso', 'Requisitos: presentar cédula de cada huésped, 2 adultos, del 10 al 15 de diciembre'])
@@ -301,4 +301,40 @@ test('R3 pedido 7: el corte de razon social actua sobre la ultima forma juridica
   assert.equal(razonSocialLimpia('Inversiones ABC SAS Juan Perez'), 'Inversiones ABC SAS');
   assert.equal(razonSocialLimpia('Inversiones Cr 43 SAS'), null);
   assert.equal(razonSocialLimpia('Hoteles XYZ SAS Cr 43A # 12-34'), 'Hoteles XYZ SAS');
+});
+
+// ---- Revision 5 (auditor externo R4, CASO-0629): regla de documentos invertida ----
+test('R4 pedidos 1 y 3: toda mencion de documento de identidad bloquea, en cualquier caja y cruzando renglon', () => {
+  for (const t of [
+    'Cédula\nAna Gomez\n10 ENE 1990', 'Cedula Ana Gomez',
+    'Pasaporte: Ana Gomez', 'Pasaporte Ana Gomez nacionalidad colombiana',
+    'Cédula de identidad Ana Gomez', 'REPÚBLICA BOLIVARIANA DE VENEZUELA CÉDULA DE IDENTIDAD ANA GOMEZ',
+    'cedula de la señora Ana Gomez', 'Cédula de su esposa Ana Gomez', 'Titular: Ana Gomez, pasaporte colombiano',
+    'PASSPORT P COL Surname DOE Given names JOHN', 'Documento Nacional de Identidad Apellido PEREZ Nombre JUAN',
+    'Tarjeta de identidad Ana Gomez', 'Licencia de conducción Ana Gomez', 'Permiso por protección temporal Ana Gomez',
+    'Carné de extranjería Ana Gomez', 'PPT Ana Gomez', 'DNI Ana Gomez', 'Date of birth 01 JAN 1990',
+    // las 4 de la revision 3
+    'Cédula de ciudadanía\nNombre Apellido\nFecha de nacimiento 12 mar 1990', 'CEDULA DE NOMBRE APELLIDO',
+    'PASAPORTE REPÚBLICA DE COLOMBIA Apellidos Perez Nombres Juan', 'Cédula: Nombre',
+    // frase de requisito seguida de un nombre o de dos puntos
+    'presentar cédula Ana Gomez', 'presentar cédula: Ana Gomez', 'presentar cédula\nAna Gomez', 'cédula de cada huésped: Ana Gomez'
+  ]) assert.equal(pareceDocumentoDePersona(t), true, t);
+  for (const t of ['presentar cédula al ingreso', 'Requisitos: cédula de cada huésped', 'cédula o pasaporte al llegar',
+    'CÉDULA O PASAPORTE AL INGRESO', 'copia de la cédula. Llegamos el 12', 'pasaporte de mascotas requerido'])
+    assert.equal(pareceDocumentoDePersona(t), false, t);
+});
+
+test('R4 pedido 4: nombres, apellidos y republica solo delatan de a dos', () => {
+  for (const t of ['Nombres de los huéspedes: por confirmar', 'Favor indicar nombres y apellidos de quienes se alojan'])
+    assert.equal(pareceDocumentoDePersona(t), false, t);
+  for (const t of ['APELLIDOS GOMEZ NOMBRES ANA', 'República de Colombia Nombres Ana', 'Nombres y apellidos: Ana Gomez'])
+    assert.equal(pareceDocumentoDePersona(t), true, t);
+});
+
+test('R4 pedido 2: corte en la primera forma juridica con nombre delante; otra forma despues = rechazo', () => {
+  for (const t of ['Acme SAS Juan Perez S.A.', 'Hotel Sol SAS Ana Gomez Ltda', 'Acme SAS Ana María Gomez EU', 'Acme SAS Pedro Sa'])
+    assert.equal(razonSocialLimpia(t), null, t);
+  assert.equal(razonSocialLimpia('Trans Caribe SAS'), 'Trans Caribe SAS');
+  assert.equal(razonSocialLimpia('Constructora CR SAS'), 'Constructora CR SAS');
+  assert.equal(razonSocialLimpia('Empresas Públicas S.A. E.S.P.'), 'Empresas Públicas S.A. E.S.P.');
 });
