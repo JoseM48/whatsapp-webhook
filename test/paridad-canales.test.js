@@ -377,41 +377,65 @@ test('chat y llamada mandan el lead a check_availability y quote_stay (r4b, pari
 // afirmación necesita una PRUEBA del otro canal (archivo y nombre, en este repo o en pms-lite). Sin prueba, la
 // excepción debe estar en DEUDA_SIN_PRUEBA con su Caso. Una excepción nueva que no esté en ninguna de las dos
 // listas rompe la prueba; una deuda que ya tiene prueba también (para que la lista se vacíe).
+// Pedidos del auditor (REVISION_CODIGO_CASO-0585_20261203): (1) cada deuda lleva fecha límite y la prueba falla al
+// vencer; una excepción nueva que entra como deuda también necesita fecha; (2) el archivo citado debe NOMBRAR la
+// herramienta o el comportamiento (campo 'nombra'); (3) si pms-lite no está al lado, se avisa en la salida.
 const PRUEBA_OTRO_CANAL = {
-  solicitar_late_checkout: { repo: 'pms-lite', archivo: 'tests/salida-late-checkout.test.js' },
-  enviar_wifi_al_chat: { repo: 'pms-lite', archivo: 'tests/teo-cola-639-wifi-huesped-directo.test.js' },
-  evaluar_uso_aceptable: { repo: 'webhook', archivo: 'test/uso-aceptable.test.js' },
-  registrar_ruta_contacto: { repo: 'webhook', archivo: 'test/rutas-intencion.test.js' },
+  solicitar_late_checkout: { repo: 'pms-lite', archivo: 'tests/salida-late-checkout.test.js', nombra: /late[_-]checkout/i },
+  enviar_wifi_al_chat: { repo: 'pms-lite', archivo: 'tests/teo-cola-639-wifi-huesped-directo.test.js', nombra: /wifi/i },
+  evaluar_uso_aceptable: { repo: 'webhook', archivo: 'test/uso-aceptable.test.js', nombra: /evaluar_uso_aceptable/ },
+  registrar_ruta_contacto: { repo: 'webhook', archivo: 'test/rutas-intencion.test.js', nombra: /contact_route/ },
 };
+// Cada deuda: { caso, vence (AAAA-MM-DD, fecha de la tarea del Caso que la cierra), motivo }. Pasada la fecha la prueba
+// FALLA: o se escribe la prueba del otro canal (y pasa a PRUEBA_OTRO_CANAL) o se renueva la fecha con decisión de Teo.
+const T9_CASO_0585 = '2026-12-16'; // CASO-0585 t9
 const DEUDA_SIN_PRUEBA = {
-  solicitar_early_checkin: 'CASO-0585: el chat NO lo ofrecía antes de la llegada (460398d5, sin desplegar); sin prueba de comportamiento del chat en vivo.',
-  terminar_llamada: 'CASO-0585 t6 (3.2): revisar; es propia de la llamada, falta la prueba de que el chat no la necesita.',
-  enviar_opciones_al_chat: 'CASO-0585 t6 (3.2): falta prueba de que el motor del chat presenta opciones.',
-  enviar_video_al_chat: 'CASO-0585 t6 (3.2): falta prueba del envío de video del chat (dominio 47).',
-  pedir_persona: 'CASO-0585 t6 (3.2): falta prueba de requests_human en el chat.',
-  consultar_al_equipo: 'CASO-0585 t6 (3.2): falta prueba de knowledge_unresolved -> consultas_teo en el chat.',
-  anotar_lista_espera: 'CASO-0585 t6 (3.2): falta prueba de la lista de espera en el chat.',
-  ofrecer_paquete_magia: 'CASO-0585 t6 (3.2): falta prueba del disparador del chat.',
-  reportar_problema_estadia: 'CASO-0585 t6 (3.2): falta prueba de salida-resenas en el chat.',
-  resolve_apartment_reference: 'CASO-0585 t6 (3.2): falta prueba de que la voz resuelve "el 510" con normalizarArgsVoz.',
+  solicitar_early_checkin: { caso: 'CASO-0585', vence: '2026-12-04', // CASO-0585 t7
+    motivo: 'el chat NO lo ofrecía antes de la llegada (460398d5, sin desplegar); sin prueba de comportamiento del chat en vivo.' },
+  terminar_llamada: { caso: 'CASO-0585', vence: T9_CASO_0585, motivo: 't6 (3.2): revisar; es propia de la llamada, falta la prueba de que el chat no la necesita.' },
+  enviar_opciones_al_chat: { caso: 'CASO-0585', vence: T9_CASO_0585, motivo: 't6 (3.2): falta prueba de que el motor del chat presenta opciones.' },
+  enviar_video_al_chat: { caso: 'CASO-0585', vence: T9_CASO_0585, motivo: 't6 (3.2): falta prueba del envío de video del chat (dominio 47).' },
+  pedir_persona: { caso: 'CASO-0585', vence: T9_CASO_0585, motivo: 't6 (3.2): falta prueba de requests_human en el chat.' },
+  consultar_al_equipo: { caso: 'CASO-0585', vence: T9_CASO_0585, motivo: 't6 (3.2): falta prueba de knowledge_unresolved -> consultas_teo en el chat.' },
+  anotar_lista_espera: { caso: 'CASO-0585', vence: T9_CASO_0585, motivo: 't6 (3.2): falta prueba de la lista de espera en el chat.' },
+  ofrecer_paquete_magia: { caso: 'CASO-0585', vence: T9_CASO_0585, motivo: 't6 (3.2): falta prueba del disparador del chat.' },
+  reportar_problema_estadia: { caso: 'CASO-0585', vence: T9_CASO_0585, motivo: 't6 (3.2): falta prueba de salida-resenas en el chat.' },
+  resolve_apartment_reference: { caso: 'CASO-0585', vence: T9_CASO_0585, motivo: 't6 (3.2): falta prueba de que la voz resuelve "el 510" con normalizarArgsVoz.' },
 };
 
-test('paridad de comportamiento: toda excepcion de herramienta cita una prueba del otro canal o es deuda con Caso (CASO-0585 t6)', () => {
+// Hoy en Colombia (UTC-5) como AAAA-MM-DD; PARIDAD_HOY permite probar el vencimiento.
+function hoyCO() {
+  if (process.env.PARIDAD_HOY) return process.env.PARIDAD_HOY;
+  return new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+test('paridad de comportamiento: toda excepcion de herramienta cita una prueba del otro canal o es deuda con Caso y fecha (CASO-0585 t6)', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const excepciones = Object.keys({ ...SOLO_CHAT, ...SOLO_VOZ }).sort();
   const sinRegistrar = excepciones.filter((n) => !PRUEBA_OTRO_CANAL[n] && !DEUDA_SIN_PRUEBA[n]);
-  assert.deepEqual(sinRegistrar, [], 'excepcion sin prueba del otro canal: agrega PRUEBA_OTRO_CANAL (archivo) o, si no existe, DEUDA_SIN_PRUEBA con su Caso');
+  assert.deepEqual(sinRegistrar, [], 'excepcion sin prueba del otro canal: agrega PRUEBA_OTRO_CANAL (archivo) o, si no existe, DEUDA_SIN_PRUEBA con su Caso y fecha limite');
   const doble = excepciones.filter((n) => PRUEBA_OTRO_CANAL[n] && DEUDA_SIN_PRUEBA[n]);
   assert.deepEqual(doble, [], 'tiene prueba y sigue en DEUDA_SIN_PRUEBA: quitala de la deuda');
   const huerfanas = [...Object.keys(PRUEBA_OTRO_CANAL), ...Object.keys(DEUDA_SIN_PRUEBA)].filter((n) => !excepciones.includes(n));
   assert.deepEqual(huerfanas, [], 'entrada de prueba/deuda sin excepcion declarada: quitala');
-  for (const [n, d] of Object.entries(DEUDA_SIN_PRUEBA)) assert.match(d, /CASO-\d{4}/, `${n}: la deuda debe citar su Caso`);
+  const hoy = hoyCO();
+  for (const [n, d] of Object.entries(DEUDA_SIN_PRUEBA)) {
+    assert.match(d.caso || '', /^CASO-\d{4}$/, `${n}: la deuda debe citar su Caso`);
+    assert.match(d.vence || '', /^\d{4}-\d{2}-\d{2}$/, `${n}: la deuda debe tener fecha limite AAAA-MM-DD`);
+    assert.ok(d.motivo, `${n}: la deuda debe decir su motivo`);
+    assert.ok(hoy <= d.vence, `${n}: la deuda vencio el ${d.vence} (${d.caso}); escribe la prueba del otro canal y pasala a PRUEBA_OTRO_CANAL, o renueva la fecha con decision de Teo`);
+  }
   const raiz = path.join(__dirname, '..');
   const pms = process.env.PMS_LITE_DIR || path.join(raiz, '..', 'pms-lite');
+  const hayPms = fs.existsSync(path.join(pms, 'tests'));
+  const dePms = Object.entries(PRUEBA_OTRO_CANAL).filter(([, p]) => p.repo === 'pms-lite').map(([n]) => n);
+  if (!hayPms) console.warn(`[paridad-canales] AVISO: pms-lite no esta en ${pms} (usa PMS_LITE_DIR); NO se revisaron las pruebas de pms-lite de: ${dePms.join(', ')}`);
   for (const [n, p] of Object.entries(PRUEBA_OTRO_CANAL)) {
-    assert.ok(['webhook', 'pms-lite'].includes(p.repo) && /\.test\.js$/.test(p.archivo), `${n}: prueba mal formada`);
-    if (p.repo === 'webhook') assert.ok(fs.existsSync(path.join(raiz, p.archivo)), `${n}: la prueba ${p.archivo} no existe`);
-    else if (fs.existsSync(path.join(pms, 'tests'))) assert.ok(fs.existsSync(path.join(pms, p.archivo)), `${n}: la prueba ${p.archivo} no existe en pms-lite`);
+    assert.ok(['webhook', 'pms-lite'].includes(p.repo) && /\.test\.js$/.test(p.archivo) && p.nombra instanceof RegExp, `${n}: prueba mal formada (repo, archivo .test.js y nombra)`);
+    const ruta = p.repo === 'webhook' ? path.join(raiz, p.archivo) : path.join(pms, p.archivo);
+    if (p.repo === 'pms-lite' && !hayPms) continue;
+    assert.ok(fs.existsSync(ruta), `${n}: la prueba ${p.archivo} no existe`);
+    assert.ok(p.nombra.test(fs.readFileSync(ruta, 'utf8')), `${n}: ${p.archivo} no nombra la herramienta o el comportamiento (${p.nombra})`);
   }
 });
