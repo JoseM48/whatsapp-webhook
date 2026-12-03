@@ -320,7 +320,7 @@ test('R4 pedidos 1 y 3: toda mencion de documento de identidad bloquea, en cualq
     'presentar cédula Ana Gomez', 'presentar cédula: Ana Gomez', 'presentar cédula\nAna Gomez', 'cédula de cada huésped: Ana Gomez'
   ]) assert.equal(pareceDocumentoDePersona(t), true, t);
   for (const t of ['presentar cédula al ingreso', 'Requisitos: cédula de cada huésped', 'cédula o pasaporte al llegar',
-    'CÉDULA O PASAPORTE AL INGRESO', 'copia de la cédula. Llegamos el 12', 'pasaporte de mascotas requerido'])
+    'CÉDULA O PASAPORTE AL INGRESO', 'presentar copia de la cédula. Llegamos el 12', 'pasaporte de mascotas requerido'])
     assert.equal(pareceDocumentoDePersona(t), false, t);
 });
 
@@ -337,4 +337,26 @@ test('R4 pedido 2: corte en la primera forma juridica con nombre delante; otra f
   assert.equal(razonSocialLimpia('Trans Caribe SAS'), 'Trans Caribe SAS');
   assert.equal(razonSocialLimpia('Constructora CR SAS'), 'Constructora CR SAS');
   assert.equal(razonSocialLimpia('Empresas Públicas S.A. E.S.P.'), 'Empresas Públicas S.A. E.S.P.');
+});
+
+// ---- Revision 6 (auditor externo R5, CASO-0629) ----
+test('R5 pedido 1: "copia/foto de la cedula" sin verbo de requisito, o con un nombre despues de la puntuacion, bloquea', () => {
+  for (const t of [
+    'Foto de la cédula. Ana Gomez', 'Copia de la cédula, Ana Gomez, Bogotá', 'Fotocopia del pasaporte; titular Ana Gomez',
+    'Copia de cédula. Nombre: Ana Gomez', 'Copia de la cédula.\nAna Gomez\n10 ENE 1990', 'enviar pasaporte. John Doe',
+    'cédula de cada huésped, Ana Gomez y Luis Perez',
+    // sin nada detras: asi describiria un modelo la foto de una cedula
+    'Foto de la cédula', 'Copia de la cédula', 'copia de la cédula. Llegamos el 12'
+  ]) assert.equal(pareceDocumentoDePersona(t), true, t);
+  for (const t of ['presentar cédula al ingreso', 'Requisitos: cédula de cada huésped', 'cédula o pasaporte al llegar',
+    'adjuntar copia de la cédula de cada huésped', 'Requisitos: presentar cédula al ingreso, llegada 3 pm, 2 personas'])
+    assert.equal(pareceDocumentoDePersona(t), false, t);
+});
+
+test('R5 pedido 3: mas documentos de identidad bloquean', () => {
+  for (const t of ['C.C. Ana Gomez', 'CC Ana Gomez', 'Céd. 12', 'NUIP', 'Registro civil de nacimiento', 'Tarjeta de extranjería',
+    'Pase de conducción', "Driver's license", 'Driver’s License', 'ID card', 'Passeport'])
+    assert.equal(pareceDocumentoDePersona(t), true, t);
+  for (const t of ['Del 10 al 15 de diciembre, 2 adultos', 'Procedimiento de ingreso: llegada 3 pm', 'Accidental, cedro y roble'])
+    assert.equal(pareceDocumentoDePersona(t), false, t);
 });
