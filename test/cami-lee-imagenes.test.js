@@ -6,7 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { InboundImageReader, createImageBurst, prepararTurnoImagen, iniciarLectura, registrarEntrega, registrarTextoEnRafaga, textoConLecturas,
+const { pareceDocumentoDePersona, InboundImageReader, createImageBurst, prepararTurnoImagen, iniciarLectura, registrarEntrega, registrarTextoEnRafaga, textoConLecturas,
   sanearLectura, MARCADOR_IMAGEN } = require('../lib/pilot/inbound-image-reader');
 const { createM0ClosedPilotDispatcher } = require('../lib/pilot/m0-closed-pilot');
 const { createVozCallManager } = require('../lib/voz/call-manager');
@@ -409,5 +409,19 @@ test('RUT de persona natural, cedula o NIT que no es de empresa: categoria sola,
     assert.equal(turno.superadoPorRafaga, null);
   }
   assert.equal(datosRutEmpresa({ nit: '8001234563', razon_social: 'X SAS' }), null, 'sin guion y digito');
-  assert.match(datosRutEmpresa({ nit: '800 123 456 - 3', razon_social: 'Acme  SAS contacto x@y.co 1234567' }), /NIT 800123456-3; razón social Acme SAS contacto/);
+  assert.match(datosRutEmpresa({ nit: '800 123 456 - 3', razon_social: 'Acme  SAS' }), /NIT 800123456-3; razón social Acme SAS$/);
+  // Razon social contaminada (nombre del representante, direccion, cedula con puntos, celular): solo el NIT.
+  for (const sucia of ['Carlos Ruiz Gómez', 'Acme SAS Calle 10 #5-3', 'Acme SAS 52.123.456', 'Acme SAS 3001234567', 'Acme SAS rep. legal Juan', 'Acme SAS x@y.co']) {
+    assert.equal(datosRutEmpresa({ nit: '800123456-3', razon_social: sucia }), '(RUT de empresa, para facturar) NIT 800123456-3; razón social no legible, pídela en texto', sucia);
+  }
+});
+
+test('RUT que el modelo clasifica como "solicitud": solo la categoria, nunca el texto (revision 2-dic, pedido 2)', async () => {
+  for (const lectura of ['RUT de Juan Pérez, cédula 52.123.456, Calle 10 #5', 'Registro Único Tributario DIAN, representante legal Ana', 'pasaporte AB123']) {
+    const { turno } = await turnoConModelo({ categoria: 'solicitud', lectura });
+    assert.equal(turno.text, MARCADOR_DOCUMENTO, lectura);
+    assert.deepEqual(turno.lecturaImagen, { categoria: 'documento_identidad' });
+  }
+  const { turno } = await turnoConModelo({ categoria: 'solicitud', lectura: 'Quiere 2 aptos del 10 al 20 de enero' });
+  assert.match(turno.text, /Quiere 2 aptos/);
 });

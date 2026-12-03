@@ -2176,12 +2176,13 @@ app.post('/webhook', async (req, res) => {
               categoria: turno.lecturaImagen?.categoria || null, con_lecturas: turno.text !== raw,
               imagenes: turno.incluidas.length, superable: Boolean(turno.superadoPorRafaga) });
             // UBICACION / CONTACTO del huesped (2026-12-02): Cami los lee como texto; el PMS sigue recibiendo el marcador.
-            const textoTurno = !m0ClosedPilot.isInternal(incoming.from) && turno.text === raw ? textoParaCami(incoming, raw) : turno.text;
+            const textoTurno = !m0ClosedPilot.isInternal(incoming.from) && turno.text === raw ? textoParaCami(incoming, raw, { activo: closed.begin?.result?.leer_ubicacion_contacto === true }) : turno.text;
             const processed = await m0CommercialResponder.processCaptured({
               from: guestPhone, text: textoTurno, messageId: incoming.messageId, today,
               context: closed.context, processingClaimed: closed.processing_claimed,
               lecturaImagen: turno.lecturaImagen, superadoPorRafaga: turno.superadoPorRafaga,
-              sinNombreDeImagen: turnoSinNombre(turno, raw),
+              // Un nombre de tarjeta de contacto o de ubicacion tampoco es el del huesped (RC-007, revision 2-dic pedido 5).
+              sinNombreDeImagen: turnoSinNombre(turno, raw) || textoTurno !== raw,
               // USO ACEPTABLE (2026-10-24): la nota de voz transcrita es un turno de texto.
               canal: incoming.messageType === 'audio' ? 'nota_voz' : 'chat'
             });

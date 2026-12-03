@@ -62,12 +62,12 @@ const adj = (buf, extra = {}) => ({ tipo: 'document', estado: 'guardado', mime_t
   contenido_base64: buf.toString('base64'), ...extra });
 
 test('xlsx: primeras filas como texto tabular, con el nombre de la hoja y los digitos largos tachados', () => {
-  const filas = [['Nombre', 'Llegada', 'Noches', 'Documento'], ['Ana Pérez', '2027-01-10', 30, '1032456789'], ['Luis Gómez', '2027-01-10', 30, 'cc 9876543']];
+  const filas = [['Cuarto', 'Llegada', 'Noches', 'Referencia'], ['A1', '2027-01-10', 30, '1032456789'], ['A2', '2027-01-10', 30, 'cc 9876543']];
   for (const metodo of [8, 0]) {
     const t = textoDeHoja(adj(xlsx(filas, metodo)));
     assert.match(t, /^Hoja "Huéspedes & fechas":/);
-    assert.match(t, /Nombre \| Llegada \| Noches \| Documento/);
-    assert.match(t, /Ana Pérez \| 2027-01-10 \| 30 \| \[número omitido\]/);
+    assert.match(t, /Cuarto \| Llegada \| Noches \| Referencia/);
+    assert.match(t, /A1 \| 2027-01-10 \| 30 \| \[número omitido\]/);
     assert.doesNotMatch(t, /1032456789|9876543/);
   }
 });
@@ -87,9 +87,9 @@ test('xlsx: tope de filas, columnas y celdas; zip mal formado, .xls y archivo gr
 
 test('csv: separador ; o , y comillas; correos y telefonos tachados', () => {
   const csv = (txt, extra) => adj(Buffer.from(txt), { mime_type: 'text/csv', filename: 'x.csv', ...extra });
-  const t = textoDeHoja(csv('Nombre;Correo;Celular;Valor\n"Ana; P";ana@correo.co;300 123 4567;$3.300.000\n'));
-  assert.match(t, /Nombre \| Correo \| Celular \| Valor/);
-  assert.match(t, /Ana; P \| \[correo omitido\] \| \[número omitido\] \| \$3\.300\.000/);
+  const t = textoDeHoja(csv('Cuarto;Correo;Celular;Valor\n"A; 1";ana@correo.co;300 123 4567;$3.300.000\n'));
+  assert.match(t, /Cuarto \| \[columna omitida\] \| \[columna omitida\] \| Valor/);
+  assert.match(t, /A; 1 \|  \|  \| \$3\.300\.000/);
   assert.equal(textoDeHoja(csv('a,b\n1,2', { mime_type: 'application/vnd.ms-excel' })), 'a | b\n1 | 2');
 });
 
@@ -97,11 +97,11 @@ test('hoja entra al turno como lectura (igual que PDF), sin llamar al modelo; si
   const client = { llamadas: [], messages: { async create() { this.llamadas.push(1); return {}; } } };
   const reader = new InboundImageReader({ client, model: 'm', logger: SILENCIO });
   const burst = createImageBurst();
-  const a = adj(xlsx([['Nombre', 'Noches'], ['Ana', 30]]));
+  const a = adj(xlsx([['Cuarto', 'Noches'], ['Ana', 30]]));
   assert.equal(iniciarLectura({ reader, burst, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto: a, begin: {} }), null);
   const entrada = iniciarLectura({ reader, burst, phone: TEL, raw: MARCADOR_DOCUMENTO, adjunto: a, begin: { leer_imagen: true } });
   const turno = await prepararTurnoImagen({ burst, phone: TEL, raw: MARCADOR_DOCUMENTO, entrada });
-  assert.match(turno.text, /\(hoja de cálculo\)\nHoja "Huéspedes & fechas":\nNombre \| Noches\nAna \| 30/);
+  assert.match(turno.text, /\(hoja de cálculo\)\nHoja "Huéspedes & fechas":\nCuarto \| Noches\nAna \| 30/);
   assert.deepEqual(turno.lecturaImagen, { categoria: 'solicitud' });
   assert.equal(client.llamadas.length, 0);
   // Hoja ilegible: no se lee y queda el marcador de siempre.
@@ -137,4 +137,44 @@ test('contacto de un huesped: nombre y telefono solo con los ultimos 4 digitos; 
   assert.equal(textoDeContactosHuesped([]), null);
   assert.equal(textoParaCami({}, '[M0_UNSUPPORTED_INBOUND:image]'), '[M0_UNSUPPORTED_INBOUND:image]');
   assert.equal(textoParaCami({}, 'hola'), 'hola');
+});
+
+test('xlsx malicioso: XML sin cerrar de 1 MB no congela (tope 300 KB y lectura lineal)', () => {
+  const sucio = '<worksheet><sheetData><row r="1">' + '<c r="A1" t="inlineStr"><is><t>'.repeat(20000);
+  const grande = '<worksheet><sheetData>' + '<row><c '.repeat(150000);
+  for (const hoja of [sucio, grande, '<worksheet><sheetData>' + '<c '.repeat(400000)]) {
+    const buf = zip({
+      'xl/workbook.xml': '<workbook xmlns:r="x"><sheets><sheet name="H" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+      'xl/worksheets/sheet1.xml': hoja
+    });
+    const inicio = Date.now();
+    assert.equal(textoDeHoja(adj(buf)), null);
+    assert.ok(Date.now() - inicio < 300, 'tardo ' + (Date.now() - inicio) + ' ms');
+  }
+  // XML bien formado de 300 KB+ se rechaza por el tope, sin lanzar.
+  const filasGrandes = '<row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row>'.repeat(8000);
+  const buf2 = zip({ 'xl/workbook.xml': '<workbook xmlns:r="x"><sheets><sheet name="H" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml': '<worksheet><sheetData>' + filasGrandes + '</sheetData></worksheet>' });
+  assert.equal(textoDeHoja(adj(buf2)), null);
+});
+
+test('hoja: las columnas de personas y las direcciones no pasan; documentos con puntos tampoco', () => {
+  const filas = [['Nombre', 'Cédula', 'Teléfono', 'Llegada', 'Unidades', 'Notas'],
+    ['Ana Pérez', '52.123.456', '3001234567', '2027-01-10', 2, 'Calle 10 #5-3'],
+    ['Luis Gómez', '1.032.456.789', 'x', '2027-01-11', 1, 'quiere piso alto 52.123.456']];
+  const t = textoDeHoja(adj(xlsx(filas)));
+  assert.doesNotMatch(t, /Ana|Luis|Pérez|Gómez|52\.123|1\.032|3001234567|Calle/);
+  assert.match(t, /2027-01-10 \| 2 \| \[omitido\]/);
+  assert.match(t, /quiere piso alto \[número omitido\]/);
+});
+
+test('contacto: sin wa_id usa el telefono y deja los ultimos 4 digitos; la palanca apagada deja el marcador', () => {
+  const [m] = extractMetaMessages(payload({ type: 'contacts', contacts: [{ name: { formatted_name: 'Ana' }, phones: [{ phone: '+57 300 123 4567' }] }] }));
+  const raw = m0CommercialText(m);
+  assert.match(textoParaCami(m, raw), /Ana \(teléfono terminado en 4567\)/);
+  assert.equal(textoParaCami(m, raw, { activo: false }), raw);
+  const [u] = extractMetaMessages(payload({ type: 'location', location: { latitude: 6.2, longitude: -75.5 } }));
+  assert.equal(textoParaCami(u, m0CommercialText(u), { activo: false }), '[M0_UNSUPPORTED_INBOUND:location]');
 });
