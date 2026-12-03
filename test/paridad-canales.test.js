@@ -370,3 +370,48 @@ test('chat y llamada mandan el lead a check_availability y quote_stay (r4b, pari
   assert.match(router, /check_availability: \{ lead_id: tramoLeadId \}, quote_stay: \{ lead_id: tramoLeadId \}/);
   assert.match(voz, /item\.name === 'get_policy' \|\| item\.name === 'quote_stay' \|\| item\.name === 'check_availability'/);
 });
+
+// PARIDAD DE COMPORTAMIENTO (CASO-0585 t6, RC-083, 2026-12-02). La prueba de herramientas de arriba solo ve
+// nombres: no vio que el early check-in solo existiera en la voz (Ruby, 1-dic; 3.2 de CASO-0402/0406 no sirvió).
+// Regla nueva: toda excepción SOLO_VOZ / SOLO_CHAT afirma que "el otro canal lo hace por otro camino". Esa
+// afirmación necesita una PRUEBA del otro canal (archivo y nombre, en este repo o en pms-lite). Sin prueba, la
+// excepción debe estar en DEUDA_SIN_PRUEBA con su Caso. Una excepción nueva que no esté en ninguna de las dos
+// listas rompe la prueba; una deuda que ya tiene prueba también (para que la lista se vacíe).
+const PRUEBA_OTRO_CANAL = {
+  solicitar_late_checkout: { repo: 'pms-lite', archivo: 'tests/salida-late-checkout.test.js' },
+  enviar_wifi_al_chat: { repo: 'pms-lite', archivo: 'tests/teo-cola-639-wifi-huesped-directo.test.js' },
+  evaluar_uso_aceptable: { repo: 'webhook', archivo: 'test/uso-aceptable.test.js' },
+  registrar_ruta_contacto: { repo: 'webhook', archivo: 'test/rutas-intencion.test.js' },
+};
+const DEUDA_SIN_PRUEBA = {
+  solicitar_early_checkin: 'CASO-0585: el chat NO lo ofrecía antes de la llegada (460398d5, sin desplegar); sin prueba de comportamiento del chat en vivo.',
+  terminar_llamada: 'CASO-0585 t6 (3.2): revisar; es propia de la llamada, falta la prueba de que el chat no la necesita.',
+  enviar_opciones_al_chat: 'CASO-0585 t6 (3.2): falta prueba de que el motor del chat presenta opciones.',
+  enviar_video_al_chat: 'CASO-0585 t6 (3.2): falta prueba del envío de video del chat (dominio 47).',
+  pedir_persona: 'CASO-0585 t6 (3.2): falta prueba de requests_human en el chat.',
+  consultar_al_equipo: 'CASO-0585 t6 (3.2): falta prueba de knowledge_unresolved -> consultas_teo en el chat.',
+  anotar_lista_espera: 'CASO-0585 t6 (3.2): falta prueba de la lista de espera en el chat.',
+  ofrecer_paquete_magia: 'CASO-0585 t6 (3.2): falta prueba del disparador del chat.',
+  reportar_problema_estadia: 'CASO-0585 t6 (3.2): falta prueba de salida-resenas en el chat.',
+  resolve_apartment_reference: 'CASO-0585 t6 (3.2): falta prueba de que la voz resuelve "el 510" con normalizarArgsVoz.',
+};
+
+test('paridad de comportamiento: toda excepcion de herramienta cita una prueba del otro canal o es deuda con Caso (CASO-0585 t6)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const excepciones = Object.keys({ ...SOLO_CHAT, ...SOLO_VOZ }).sort();
+  const sinRegistrar = excepciones.filter((n) => !PRUEBA_OTRO_CANAL[n] && !DEUDA_SIN_PRUEBA[n]);
+  assert.deepEqual(sinRegistrar, [], 'excepcion sin prueba del otro canal: agrega PRUEBA_OTRO_CANAL (archivo) o, si no existe, DEUDA_SIN_PRUEBA con su Caso');
+  const doble = excepciones.filter((n) => PRUEBA_OTRO_CANAL[n] && DEUDA_SIN_PRUEBA[n]);
+  assert.deepEqual(doble, [], 'tiene prueba y sigue en DEUDA_SIN_PRUEBA: quitala de la deuda');
+  const huerfanas = [...Object.keys(PRUEBA_OTRO_CANAL), ...Object.keys(DEUDA_SIN_PRUEBA)].filter((n) => !excepciones.includes(n));
+  assert.deepEqual(huerfanas, [], 'entrada de prueba/deuda sin excepcion declarada: quitala');
+  for (const [n, d] of Object.entries(DEUDA_SIN_PRUEBA)) assert.match(d, /CASO-\d{4}/, `${n}: la deuda debe citar su Caso`);
+  const raiz = path.join(__dirname, '..');
+  const pms = process.env.PMS_LITE_DIR || path.join(raiz, '..', 'pms-lite');
+  for (const [n, p] of Object.entries(PRUEBA_OTRO_CANAL)) {
+    assert.ok(['webhook', 'pms-lite'].includes(p.repo) && /\.test\.js$/.test(p.archivo), `${n}: prueba mal formada`);
+    if (p.repo === 'webhook') assert.ok(fs.existsSync(path.join(raiz, p.archivo)), `${n}: la prueba ${p.archivo} no existe`);
+    else if (fs.existsSync(path.join(pms, 'tests'))) assert.ok(fs.existsSync(path.join(pms, p.archivo)), `${n}: la prueba ${p.archivo} no existe en pms-lite`);
+  }
+});
