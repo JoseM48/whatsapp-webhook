@@ -94,11 +94,11 @@ test('webm: el archivo se nombra .webm para Whisper', () => {
 });
 
 // ---- Puerta antes del parser (pedido 1 del auditor, 3-dic) ----
-async function levantar({ maxConcurrentes = 2, lento = null } = {}) {
+async function levantar({ maxConcurrentes = 2, lento = null, maxLecturaMs } = {}) {
   const app = express();
   let leyeron = 0;
   const { manejar } = montar();
-  app.post('/t', crearPuertaTranscribir({ secret: () => SECRETO, now: () => AHORA, maxConcurrentes }),
+  app.post('/t', crearPuertaTranscribir({ secret: () => SECRETO, now: () => AHORA, maxConcurrentes, maxLecturaMs }),
     express.json({ limit: MAX_CUERPO_BYTES, verify: (req, _r, b) => { leyeron += 1; req.rawBody = Buffer.from(b); } }),
     async (req, res) => {
       if (lento) await lento;
@@ -160,5 +160,41 @@ test('puerta: solo 2 a la vez, la tercera recibe 429 y el cupo se libera al term
     await Promise.all([a, b]);
     const d = await post(port, JSON.stringify(audio(10)), firmado(JSON.stringify(audio(10))));
     assert.notEqual(d.status, 429);
+  } finally { srv.close(); }
+});
+
+test('puerta: un cuerpo que no termina de llegar recibe 408 al vencer el tiempo y libera el cupo (auditor 4-dic, pedido 3)', async () => {
+  const { MAX_LECTURA_MS } = require('../lib/voz/transcribir-ruta');
+  assert.equal(MAX_LECTURA_MS, 25000);
+  const { srv, port, leyeron } = await levantar({ maxConcurrentes: 1, maxLecturaMs: 200 });
+  try {
+    const raw = JSON.stringify(audio());
+    // firma falsa bien formada y un cuerpo que se queda a la mitad
+    const lenta = await new Promise((ok, fail) => {
+      const req = http.request({ host: '127.0.0.1', port, path: '/t', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(raw), 'x-pms-timestamp': TS, 'x-pms-signature': 'ab'.repeat(32) } }, (res) => {
+        let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => ok({ status: res.statusCode, body: d }));
+      });
+      req.on('error', (e) => ok({ status: 'error', body: String(e.code || e) }));
+      req.write(raw.slice(0, 50));
+      setTimeout(() => fail(new Error('no venció')), 3000).unref();
+    });
+    assert.equal(lenta.status, 408);
+    assert.match(lenta.body, /cuerpo_lento/);
+    assert.equal(leyeron(), 0);
+    // el único cupo quedó libre: una petición buena pasa
+    const bueno = await post(port, raw, firmado(raw));
+    assert.equal(bueno.status, 200);
+  } finally { srv.close(); }
+});
+
+test('puerta: un cuerpo que llega a tiempo no recibe 408 aunque la transcripción tarde más que el reloj', async () => {
+  let soltar; const lento = new Promise((ok) => { soltar = ok; });
+  const { srv, port } = await levantar({ maxConcurrentes: 1, maxLecturaMs: 100, lento });
+  try {
+    const raw = JSON.stringify(audio());
+    const a = post(port, raw, firmado(raw));
+    await new Promise((ok) => setTimeout(ok, 300));
+    soltar();
+    assert.equal((await a).status, 200);
   } finally { srv.close(); }
 });
