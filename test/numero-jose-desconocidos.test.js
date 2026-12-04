@@ -1,6 +1,6 @@
 'use strict';
 
-// CASO-0622 FASE 2 (Cami atiende a los desconocidos del 4425; PMS migración 3040). Números y tokens FALSOS; nada sale a Meta.
+// CASO-0622 FASE 2 (Cami atiende a los desconocidos del 4425; PMS migración 3200). Números y tokens FALSOS; nada sale a Meta.
 // Lo que se prueba: con la lista de atendidos vacía y sin WABA de José el ruteo es IDÉNTICO al de antes; los ecos de José se
 // extraen sin texto; los avisos de calidad de la WABA de José salen del cuerpo de Miu; un remitente atendido se aparta como
 // candidato con el phone_number_id de Miu; confirmarACami falla cerrada; la caché de atendidos cae a vacía si el PMS falla.
@@ -38,7 +38,7 @@ test('un aviso de calidad de otra WABA no se toca; el de la WABA de José sale d
   const sinWaba = separarPorNumero(body, base);
   assert.equal(sinWaba.miuBody.entry.length, 2);
   const r = separarPorNumero(body, { ...base, joseWabaId: WABA });
-  assert.deepEqual(r.joseCalidad, [{ evento: 'FLAGGED', valor: 'TIER_1K' }]);
+  assert.deepEqual(r.joseCalidad, [{ evento: 'FLAGGED', valor: 'TIER_1K', campo: 'phone_number_quality_update' }]);
   assert.equal(r.miuBody.entry.length, 1);
   assert.equal(r.miuBody.entry[0].id, 'WABA-MIU');
 });

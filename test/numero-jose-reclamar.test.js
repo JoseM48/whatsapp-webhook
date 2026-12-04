@@ -1,6 +1,6 @@
 'use strict';
 
-// CASO-0622 FASE 2: consumidor de desconocidos/reclamar (PMS migración 3040). Números, ids y tokens FALSOS; no hay red:
+// CASO-0622 FASE 2: consumidor de desconocidos/reclamar (PMS migración 3200). Números, ids y tokens FALSOS; no hay red:
 // el PMS, el envío por el 4425 y el camino de Miu son dobles. Lo que se prueba: sin entregas no pasa nada; la presentación
 // sale por el 4425 ANTES de pasar los mensajes a Miu (con el phone_number_id de Miu y los ids originales); si la presentación
 // no sale no se pasa nada a Cami y el PMS lo sabe (falla cerrada); los ecos de lo que envió este proceso no se reportan; y el

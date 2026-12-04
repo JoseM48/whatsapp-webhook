@@ -58,7 +58,7 @@ const { extractMetaMessages, extractMetaStatuses, m0CommercialText, textoDeConta
 const { crearCacheNumerosPropiedad, crearSalidaPorNumero, cargarDesdePms, rutaControlM0 } = require('./lib/pilot/numero-propiedad');
 const { configNumeroJose, numerosPropios: numerosPropiosJose, capacidades: capacidadesJose, reportarEntradas: reportarEntradasJose,
   reportarEcos: reportarEcosJose, reportarCalidad: reportarCalidadJose, crearCacheAtendidos, cargarAtendidos, confirmarACami, wabaJose,
-  crearEnviadosPropios, atenderEntregasDesconocidos } = require('./lib/pilot/numero-jose');
+  crearEnviadosPropios, atenderEntregasDesconocidos, crearEcosPendientes, reportarEcosDurables, conBloqueoEcos } = require('./lib/pilot/numero-jose');
 const { separarPorNumero, atenderTengoCamello, despacharSalidasTengoCamello, atenderTengoCamelloDemo, despacharSalidasTengoCamelloDemo,
   demoIdEfectivo,
   whatsappMessagesUrl, RUTA_PMS_TC_ESTADOS, clasificarFalloEnvio } = require('./lib/pilot/numero-entrante');
@@ -264,8 +264,11 @@ console.log('[numero-jose] config', { activo: NUMERO_JOSE.activo, motivo: NUMERO
 const salidaPorNumero = crearSalidaPorNumero({ miuId: process.env.PHONE_NUMBER_ID, numerosPropiedad: cacheNumerosPropiedad,
   numerosPropios: numerosPropiosJose(NUMERO_JOSE) });
 const whatsappApiUrl = () => salidaPorNumero.url();
-// CASO-0622 fase 2 (PMS migración 3040): números que hoy atiende Cami en el 4425 (caché de 60 s; vacía = como antes).
+// CASO-0622 fase 2 (PMS migración 3200): números que hoy atiende Cami en el 4425 (caché de 60 s; vacía = como antes).
 const enviadosPropiosJose = crearEnviadosPropios();
+// Revisión P2-1: ecos de José que el PMS aún no confirmó. Bloquean ese número (nada sale por el 4425, nada pasa a Cami)
+// hasta que el PMS confirma; se reintentan sin límite de tiempo.
+const ecosPendientesJose = crearEcosPendientes();
 const cacheAtendidosJose = crearCacheAtendidos({ cargar: () => cargarAtendidos({ pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL,
   phoneNumberId: NUMERO_JOSE.phoneNumberId })() });
 // Token de la fila en curso: el del número propio (José) o el de siempre.
@@ -845,7 +848,7 @@ const m0ClosedPilot = createM0ClosedPilotDispatcher({
   },
   pms: pmsPilotClient,
   // P5 (A22): cada fila sale por el número de su propiedad; sin número, por Miu.
-  numeroSalida: salidaPorNumero,
+  numeroSalida: conBloqueoEcos(salidaPorNumero, ecosPendientesJose),
   sendText: sendPilotWhatsAppText,
   sendTemplate: sendM0ClosedInternalTemplate,
   sendFlow: sendPilotWhatsAppFlow,
@@ -1868,14 +1871,17 @@ async function recibirWebhookMeta(req, res, { interno = false } = {}) {
     // Por su propia ruta, fuera de la cola de contenido. Sin esperar: Miu nunca espera.
     // Los ecos de lo que este proceso envió por el 4425 (presentación, aviso) no son "José escribió".
     if (ruteo.joseEcos?.length) ruteo = { ...ruteo, joseEcos: ruteo.joseEcos.filter((e) => !enviadosPropiosJose.tiene(e.message_id)) };
-    if (ruteo.joseEcos?.length && NUMERO_JOSE.activo) reportarEcosJose(ruteo.joseEcos, { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL,
-      phoneNumberId: NUMERO_JOSE.phoneNumberId }).catch(() => {});
+    // Bloqueo inmediato y reporte durable (reintentos hasta que el PMS confirme).
+    if (ruteo.joseEcos?.length && NUMERO_JOSE.activo) reportarEcosDurables(ruteo.joseEcos, ecosPendientesJose, { pms: pmsPilotClient,
+      pmsBaseUrl: PMS_LITE_BASE_URL, phoneNumberId: NUMERO_JOSE.phoneNumberId }).catch(() => {});
     if (ruteo.joseCalidad?.length && NUMERO_JOSE.activo) {
       console.warn('[numero-jose] calidad', { avisos: ruteo.joseCalidad.length });
       reportarCalidadJose(ruteo.joseCalidad, { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL, phoneNumberId: NUMERO_JOSE.phoneNumberId }).catch(() => {});
     }
     // CASO-0622 fase 2: un mensaje al 4425 de un número que hoy atiende Cami entra al camino de Miu SOLO si el PMS lo confirma
     // (registra el id: la respuesta sale por el 4425 con la llave del turno). Lista vacía (hoy): nunca entra aquí.
+    // Un número con eco de José sin confirmar no pasa a Cami (falla hacia el silencio).
+    if (ruteo.joseACami?.length) ruteo = { ...ruteo, joseACami: ruteo.joseACami.filter((c) => !ecosPendientesJose.bloquea(c.from)) };
     if (ruteo.joseACami?.length && NUMERO_JOSE.activo && M0_CLOSED_PILOT_ENABLED) {
       const pasan = await confirmarACami(ruteo.joseACami, { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL, phoneNumberId: NUMERO_JOSE.phoneNumberId });
       console.info('[numero-jose] a_cami', { candidatos: ruteo.joseACami.length, pasan: pasan.length });
@@ -2497,9 +2503,19 @@ async function atenderEntregasJose() {
   entregasJoseCorriendo = true;
   try {
     const r = await atenderEntregasDesconocidos({ pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL, phoneNumberId: NUMERO_JOSE.phoneNumberId,
-      miuId: process.env.PHONE_NUMBER_ID, enviarTexto: enviarTextoJose, inyectar: inyectarEnMiu, enviados: enviadosPropiosJose });
+      miuId: process.env.PHONE_NUMBER_ID, enviarTexto: enviarTextoJose, inyectar: inyectarEnMiu, enviados: enviadosPropiosJose,
+      ecosPendientes: ecosPendientesJose });
     if (r.entregas) console.info('[numero-jose] desconocidos', r);
   } finally { entregasJoseCorriendo = false; }
+}
+if (NUMERO_JOSE.activo) {
+  // Reintento de ecos de José no confirmados (P2-1). Corre aunque el piloto cerrado esté apagado: el eco es la llave.
+  const ecosJoseTimer = setInterval(() => {
+    if (!ecosPendientesJose.tamano()) return;
+    ecosPendientesJose.reintentar((ecos) => reportarEcosJose(ecos, { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL,
+      phoneNumberId: NUMERO_JOSE.phoneNumberId })).catch(() => {});
+  }, 15000);
+  ecosJoseTimer.unref();
 }
 if (NUMERO_JOSE.activo && M0_CLOSED_PILOT_ENABLED) {
   const entregasJoseTimer = setInterval(() => { atenderEntregasJose().catch(() => {}); }, Number(process.env.NUMERO_JOSE_RECLAMAR_MS || 60000));

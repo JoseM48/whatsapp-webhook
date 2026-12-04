@@ -292,7 +292,8 @@ test('index.js: el envío de Miu sigue siendo WHATSAPP_API_URL fuera de una fila
   assert.doesNotMatch(src, /crearCacheNumerosPropiedad\(\{ cargar: async \(\) => \[\]/);
   assert.match(src, /cargar: \(\) => cargarDesdePms\(\{ pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL \}\)\(\)/);
   assert.match(src, /cacheNumerosPropiedad\.refrescarSiVencio\(\)\s*\.then/);
-  assert.match(src, /numeroSalida: salidaPorNumero/);
+  // CASO-0622 fase 2 (revisión P2-1): la misma salida, envuelta con el bloqueo de ecos de José sin confirmar.
+  assert.match(src, /numeroSalida: conBloqueoEcos\(salidaPorNumero, ecosPendientesJose\)/);
   assert.doesNotMatch(src, /axios\.post\(WHATSAPP_API_URL,/);
   assert.match(src, /M0_CLOSED_PILOT_ENABLED && propiedadIds\?\.size \? propiedadIds : null/);
 });
