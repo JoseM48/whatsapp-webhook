@@ -3,7 +3,9 @@
 // CASO-0648: POST /internal/voz/transcribir (dictado del Contexto). Sin red: el transcriptor es un doble.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { crearManejadorTranscribir, firmar, MAX_AUDIO_BYTES } = require('../lib/voz/transcribir-ruta');
+const http = require('http');
+const express = require('express');
+const { crearManejadorTranscribir, crearPuertaTranscribir, firmar, MAX_AUDIO_BYTES, MAX_CUERPO_BYTES } = require('../lib/voz/transcribir-ruta');
 const { firmar: firmarEmergencia } = require('../lib/voz/llamada-emergencia-ruta');
 const { extensionForMimeType } = require('../lib/pilot/inbound-audio');
 
@@ -89,4 +91,74 @@ test('fallas del proveedor: 502 y 422 si no hay texto; el log no lleva audio ni 
 test('webm: el archivo se nombra .webm para Whisper', () => {
   assert.equal(extensionForMimeType('audio/webm;codecs=opus'), 'webm');
   assert.equal(extensionForMimeType('audio/ogg; codecs=opus'), 'ogg');
+});
+
+// ---- Puerta antes del parser (pedido 1 del auditor, 3-dic) ----
+async function levantar({ maxConcurrentes = 2, lento = null } = {}) {
+  const app = express();
+  let leyeron = 0;
+  const { manejar } = montar();
+  app.post('/t', crearPuertaTranscribir({ secret: () => SECRETO, now: () => AHORA, maxConcurrentes }),
+    express.json({ limit: MAX_CUERPO_BYTES, verify: (req, _r, b) => { leyeron += 1; req.rawBody = Buffer.from(b); } }),
+    async (req, res) => {
+      if (lento) await lento;
+      const r = await manejar({ headers: req.headers, rawBody: req.rawBody, body: req.body });
+      res.status(r.status).json(r.body);
+    });
+  const srv = await new Promise((ok) => { const x = app.listen(0, '127.0.0.1', () => ok(x)); });
+  return { srv, port: srv.address().port, leyeron: () => leyeron };
+}
+function post(port, cuerpo, headers) {
+  return new Promise((ok, fail) => {
+    const req = http.request({ host: '127.0.0.1', port, path: '/t', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(cuerpo), ...headers } }, (res) => {
+      let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => ok({ status: res.statusCode, body: d }));
+    });
+    req.on('error', fail); req.end(cuerpo);
+  });
+}
+const firmado = (raw) => ({ 'x-pms-timestamp': TS, 'x-pms-signature': firmar(SECRETO, TS, raw) });
+
+test('puerta: sin firma, hora vieja o firma mal formada se rechaza SIN leer el cuerpo', async () => {
+  const { srv, port, leyeron } = await levantar();
+  try {
+    const raw = JSON.stringify(audio());
+    assert.equal((await post(port, raw, {})).status, 401);
+    assert.equal((await post(port, raw, { 'x-pms-timestamp': 'no-es-fecha', 'x-pms-signature': 'ab'.repeat(32) })).status, 401);
+    assert.equal((await post(port, raw, { 'x-pms-timestamp': new Date(AHORA - 3600e3).toISOString(), 'x-pms-signature': 'ab'.repeat(32) })).status, 401);
+    assert.equal((await post(port, raw, { 'x-pms-timestamp': TS, 'x-pms-signature': 'zz' })).status, 401);
+    assert.equal(leyeron(), 0, 'el parser no debió leer ningún cuerpo');
+    const bueno = await post(port, raw, firmado(raw));
+    assert.equal(bueno.status, 200);
+    assert.equal(leyeron(), 1);
+  } finally { srv.close(); }
+});
+
+test('puerta: un Content-Length mayor al tope da 413 sin leer; sin secreto da 503', async () => {
+  const { srv, port, leyeron } = await levantar();
+  try {
+    const grande = JSON.stringify({ audio_base64: 'A'.repeat(MAX_CUERPO_BYTES + 10), mime_type: 'audio/webm' });
+    assert.equal((await post(port, grande, firmado(grande))).status, 413);
+    assert.equal(leyeron(), 0);
+  } finally { srv.close(); }
+  const puerta = crearPuertaTranscribir({ secret: () => '' });
+  let status = null;
+  puerta({ headers: {} }, { set() {}, status(s) { status = s; return { json() {} }; } }, () => assert.fail('no debe pasar'));
+  assert.equal(status, 503);
+});
+
+test('puerta: solo 2 a la vez, la tercera recibe 429 y el cupo se libera al terminar', async () => {
+  let soltar; const lento = new Promise((ok) => { soltar = ok; });
+  const { srv, port } = await levantar({ maxConcurrentes: 2, lento });
+  try {
+    const raw = JSON.stringify(audio());
+    const a = post(port, raw, firmado(raw));
+    const b = post(port, raw, { 'x-pms-timestamp': TS, 'x-pms-signature': firmar(SECRETO, TS, raw) });
+    await new Promise((ok) => setTimeout(ok, 150));
+    const c = await post(port, raw, firmado(raw));
+    assert.equal(c.status, 429);
+    soltar();
+    await Promise.all([a, b]);
+    const d = await post(port, JSON.stringify(audio(10)), firmado(JSON.stringify(audio(10))));
+    assert.notEqual(d.status, 429);
+  } finally { srv.close(); }
 });
