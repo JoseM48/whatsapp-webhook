@@ -56,7 +56,8 @@ const { interpretManagerMessage, commandForAction, offerAvailableActions,
 const { createM0DeliveryReceiptHandler } = require('./lib/pilot/m0-delivery-receipts');
 const { extractMetaMessages, extractMetaStatuses, m0CommercialText, textoDeContactos, textoParaCami, avisoNoLeido } = require('./lib/pilot/meta-inbound');
 const { crearCacheNumerosPropiedad, crearSalidaPorNumero, cargarDesdePms, rutaControlM0 } = require('./lib/pilot/numero-propiedad');
-const { configNumeroJose, numerosPropios: numerosPropiosJose, capacidades: capacidadesJose, reportarEntradas: reportarEntradasJose } = require('./lib/pilot/numero-jose');
+const { configNumeroJose, numerosPropios: numerosPropiosJose, capacidades: capacidadesJose, reportarEntradas: reportarEntradasJose,
+  reportarEcos: reportarEcosJose, reportarCalidad: reportarCalidadJose, crearCacheAtendidos, cargarAtendidos, confirmarACami, wabaJose } = require('./lib/pilot/numero-jose');
 const { separarPorNumero, atenderTengoCamello, despacharSalidasTengoCamello, atenderTengoCamelloDemo, despacharSalidasTengoCamelloDemo,
   demoIdEfectivo,
   whatsappMessagesUrl, RUTA_PMS_TC_ESTADOS, clasificarFalloEnvio } = require('./lib/pilot/numero-entrante');
@@ -262,6 +263,9 @@ console.log('[numero-jose] config', { activo: NUMERO_JOSE.activo, motivo: NUMERO
 const salidaPorNumero = crearSalidaPorNumero({ miuId: process.env.PHONE_NUMBER_ID, numerosPropiedad: cacheNumerosPropiedad,
   numerosPropios: numerosPropiosJose(NUMERO_JOSE) });
 const whatsappApiUrl = () => salidaPorNumero.url();
+// CASO-0622 fase 2 (PMS migración 3040): números que hoy atiende Cami en el 4425 (caché de 60 s; vacía = como antes).
+const cacheAtendidosJose = crearCacheAtendidos({ cargar: () => cargarAtendidos({ pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL,
+  phoneNumberId: NUMERO_JOSE.phoneNumberId })() });
 // Token de la fila en curso: el del número propio (José) o el de siempre.
 const whatsappToken = () => salidaPorNumero.token() || process.env.ACCESS_TOKEN;
 // SEGUNDO NÚMERO (TenGo Camello, 2026-10-28): sin la variable, todo lo que no
@@ -1817,7 +1821,11 @@ app.post('/webhook', async (req, res) => {
     const cuerpoEntrante = reenvio.body;
     const opcionesRuteo = { miuId: process.env.PHONE_NUMBER_ID, tengoId: TENGOCAMELLO_PHONE_NUMBER_ID, demoId: TENGOCAMELLO_DEMO_PHONE_NUMBER_ID,
       // Número de José (Coexistence): solo sus acuses de entrega y la ventana de portería; nunca sus chats.
-      joseId: NUMERO_JOSE.activo ? NUMERO_JOSE.phoneNumberId : null };
+      joseId: NUMERO_JOSE.activo ? NUMERO_JOSE.phoneNumberId : null,
+      // CASO-0622 fase 2: avisos de calidad de la WABA de José y lista de atendidos por Cami (vacía = como antes).
+      joseWabaId: NUMERO_JOSE.activo ? wabaJose() : null,
+      atendidosJose: NUMERO_JOSE.activo && M0_CLOSED_PILOT_ENABLED ? cacheAtendidosJose.ids() : null };
+    if (NUMERO_JOSE.activo && M0_CLOSED_PILOT_ENABLED) cacheAtendidosJose.refrescarSiVencio().catch(() => {});
     // MARCA (Quedó Bien, 2026-11-11): sus números salen primero del cuerpo; el resto sigue el ruteo de siempre.
     const reservadosMarca = [opcionesRuteo.miuId, opcionesRuteo.tengoId, opcionesRuteo.demoId];
     // CAMI MULTIPROPIEDAD (P5): los números de propiedad (A22) solo entran con la Cami
@@ -1849,6 +1857,22 @@ app.post('/webhook', async (req, res) => {
         bajarVideo: (media, op) => mediosJose().descargador.buffer(media, op),
         transcribirBuffer: M0_AUDIO_TRANSCRIPTION_ENABLED ? (buf, mime) => mediosJose().transcriptor.transcribeBuffer(buf, mime) : null,
         cuadros: sacarCuadrosVideo }).catch(() => {});
+    }
+    // CASO-0622 fase 2: ecos de José (llave de seguridad: si José respondió, Cami se calla) y avisos de calidad del 4425.
+    // Por su propia ruta, fuera de la cola de contenido. Sin esperar: Miu nunca espera.
+    if (ruteo.joseEcos?.length && NUMERO_JOSE.activo) reportarEcosJose(ruteo.joseEcos, { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL,
+      phoneNumberId: NUMERO_JOSE.phoneNumberId }).catch(() => {});
+    if (ruteo.joseCalidad?.length && NUMERO_JOSE.activo) {
+      console.warn('[numero-jose] calidad', { avisos: ruteo.joseCalidad.length });
+      reportarCalidadJose(ruteo.joseCalidad, { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL, phoneNumberId: NUMERO_JOSE.phoneNumberId }).catch(() => {});
+    }
+    // CASO-0622 fase 2: un mensaje al 4425 de un número que hoy atiende Cami entra al camino de Miu SOLO si el PMS lo confirma
+    // (registra el id: la respuesta sale por el 4425 con la llave del turno). Lista vacía (hoy): nunca entra aquí.
+    if (ruteo.joseACami?.length && NUMERO_JOSE.activo && M0_CLOSED_PILOT_ENABLED) {
+      const pasan = await confirmarACami(ruteo.joseACami, { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL, phoneNumberId: NUMERO_JOSE.phoneNumberId });
+      console.info('[numero-jose] a_cami', { candidatos: ruteo.joseACami.length, pasan: pasan.length });
+      if (pasan.length) ruteo = { ...ruteo, miuBody: { object: 'whatsapp_business_account', ...(ruteo.miuBody || {}),
+        entry: [...(ruteo.miuBody?.entry || []), { id: 'numero-jose-cami', changes: pasan }] } };
     }
     if (ruteo.desconocidos) console.warn('[webhook] numero_desconocido_ignorado', { count: ruteo.desconocidos, phone_number_ids: ruteo.idsDesconocidos });
     if (ruteo.tengoChanges.length) {
