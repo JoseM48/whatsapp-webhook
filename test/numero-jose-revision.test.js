@@ -50,7 +50,7 @@ test('P2-1: la salida por el 4425 a un número con eco sin confirmar se bloquea;
   const base = { decidir: (c) => (c.phone_number_id === JOSE ? { modo: 'propio', phoneNumberId: JOSE, token: 't' } : { modo: 'miu', phoneNumberId: null }),
     run: (id, fn) => fn(), propiedadActual: () => null };
   const s = conBloqueoEcos(base, pend, { logger: silencio });
-  assert.deepEqual(s.decidir({ phone_number_id: JOSE, recipient_phone: CLIENTE }), { modo: 'bloquear', motivo: 'eco_jose_sin_confirmar' });
+  assert.deepEqual(s.decidir({ phone_number_id: JOSE, recipient_phone: CLIENTE, desconocido_turno_id: 7 }), { modo: 'bloquear', motivo: 'eco_jose_sin_confirmar' });
   assert.equal(s.decidir({ phone_number_id: JOSE, recipient_phone: '573000000009' }).modo, 'propio');
   assert.equal(s.decidir({ phone_number_id: null, recipient_phone: CLIENTE }).modo, 'miu');
   assert.equal(typeof s.run, 'function');

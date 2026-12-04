@@ -58,7 +58,7 @@ const { extractMetaMessages, extractMetaStatuses, m0CommercialText, textoDeConta
 const { crearCacheNumerosPropiedad, crearSalidaPorNumero, cargarDesdePms, rutaControlM0 } = require('./lib/pilot/numero-propiedad');
 const { configNumeroJose, numerosPropios: numerosPropiosJose, capacidades: capacidadesJose, reportarEntradas: reportarEntradasJose,
   reportarEcos: reportarEcosJose, reportarCalidad: reportarCalidadJose, crearCacheAtendidos, cargarAtendidos, confirmarACami, wabaJose,
-  crearEnviadosPropios, atenderEntregasDesconocidos, crearEcosPendientes, reportarEcosDurables, conBloqueoEcos } = require('./lib/pilot/numero-jose');
+  crearEnviadosPropios, atenderEntregasDesconocidos, crearEcosPendientes, reportarEcosDurables, conBloqueoEcos, registrarEnviosPorNumero } = require('./lib/pilot/numero-jose');
 const { separarPorNumero, atenderTengoCamello, despacharSalidasTengoCamello, atenderTengoCamelloDemo, despacharSalidasTengoCamelloDemo,
   demoIdEfectivo,
   whatsappMessagesUrl, RUTA_PMS_TC_ESTADOS, clasificarFalloEnvio } = require('./lib/pilot/numero-entrante');
@@ -269,6 +269,8 @@ const enviadosPropiosJose = crearEnviadosPropios();
 // Revisión P2-1: ecos de José que el PMS aún no confirmó. Bloquean ese número (nada sale por el 4425, nada pasa a Cami)
 // hasta que el PMS confirma; se reintentan sin límite de tiempo.
 const ecosPendientesJose = crearEcosPendientes();
+// Auditor P2-5: los ids de todo lo que sale por el 4425 quedan como propios (su eco no calla a Cami).
+if (NUMERO_JOSE.activo) registrarEnviosPorNumero(axios, { phoneNumberId: NUMERO_JOSE.phoneNumberId, enviados: enviadosPropiosJose });
 const cacheAtendidosJose = crearCacheAtendidos({ cargar: () => cargarAtendidos({ pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL,
   phoneNumberId: NUMERO_JOSE.phoneNumberId })() });
 // Token de la fila en curso: el del número propio (José) o el de siempre.
