@@ -57,7 +57,8 @@ const { createM0DeliveryReceiptHandler } = require('./lib/pilot/m0-delivery-rece
 const { extractMetaMessages, extractMetaStatuses, m0CommercialText, textoDeContactos, textoParaCami, avisoNoLeido } = require('./lib/pilot/meta-inbound');
 const { crearCacheNumerosPropiedad, crearSalidaPorNumero, cargarDesdePms, rutaControlM0 } = require('./lib/pilot/numero-propiedad');
 const { configNumeroJose, numerosPropios: numerosPropiosJose, capacidades: capacidadesJose, reportarEntradas: reportarEntradasJose,
-  reportarEcos: reportarEcosJose, reportarCalidad: reportarCalidadJose, crearCacheAtendidos, cargarAtendidos, confirmarACami, wabaJose } = require('./lib/pilot/numero-jose');
+  reportarEcos: reportarEcosJose, reportarCalidad: reportarCalidadJose, crearCacheAtendidos, cargarAtendidos, confirmarACami, wabaJose,
+  crearEnviadosPropios, atenderEntregasDesconocidos } = require('./lib/pilot/numero-jose');
 const { separarPorNumero, atenderTengoCamello, despacharSalidasTengoCamello, atenderTengoCamelloDemo, despacharSalidasTengoCamelloDemo,
   demoIdEfectivo,
   whatsappMessagesUrl, RUTA_PMS_TC_ESTADOS, clasificarFalloEnvio } = require('./lib/pilot/numero-entrante');
@@ -264,6 +265,7 @@ const salidaPorNumero = crearSalidaPorNumero({ miuId: process.env.PHONE_NUMBER_I
   numerosPropios: numerosPropiosJose(NUMERO_JOSE) });
 const whatsappApiUrl = () => salidaPorNumero.url();
 // CASO-0622 fase 2 (PMS migración 3040): números que hoy atiende Cami en el 4425 (caché de 60 s; vacía = como antes).
+const enviadosPropiosJose = crearEnviadosPropios();
 const cacheAtendidosJose = crearCacheAtendidos({ cargar: () => cargarAtendidos({ pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL,
   phoneNumberId: NUMERO_JOSE.phoneNumberId })() });
 // Token de la fila en curso: el del número propio (José) o el de siempre.
@@ -1797,9 +1799,13 @@ async function escalateToHuman(from, payload) {
 // ===============================
 // Webhook listener (POST /webhook)
 // ===============================
-app.post('/webhook', async (req, res) => {
+// CASO-0622 fase 2: el cuerpo del webhook se procesa en una función con nombre para que el consumidor de
+// desconocidos/reclamar pueda pasar al camino comercial de Miu los primeros mensajes que un desconocido mandó al 4425.
+// `interno` solo lo usa ese consumidor (el cuerpo lo arma este proceso; no viene de la red): se omite la firma de Meta.
+// Desde la red siempre se exige la firma, como antes.
+async function recibirWebhookMeta(req, res, { interno = false } = {}) {
   try {
-    const metaAuth = validateMetaSignature({
+    const metaAuth = interno ? { ok: true } : validateMetaSignature({
       rawBody: req.rawBody,
       signatureHeader: req.get('X-Hub-Signature-256'),
       appSecret: process.env.META_APP_SECRET,
@@ -1860,6 +1866,8 @@ app.post('/webhook', async (req, res) => {
     }
     // CASO-0622 fase 2: ecos de José (llave de seguridad: si José respondió, Cami se calla) y avisos de calidad del 4425.
     // Por su propia ruta, fuera de la cola de contenido. Sin esperar: Miu nunca espera.
+    // Los ecos de lo que este proceso envió por el 4425 (presentación, aviso) no son "José escribió".
+    if (ruteo.joseEcos?.length) ruteo = { ...ruteo, joseEcos: ruteo.joseEcos.filter((e) => !enviadosPropiosJose.tiene(e.message_id)) };
     if (ruteo.joseEcos?.length && NUMERO_JOSE.activo) reportarEcosJose(ruteo.joseEcos, { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL,
       phoneNumberId: NUMERO_JOSE.phoneNumberId }).catch(() => {});
     if (ruteo.joseCalidad?.length && NUMERO_JOSE.activo) {
@@ -2464,7 +2472,39 @@ app.post('/webhook', async (req, res) => {
     // Mejor 200 que 5xx para evitar reintentos de Meta
     return res.sendStatus(200);
   }
-});
+}
+app.post('/webhook', (req, res) => recibirWebhookMeta(req, res));
+
+// CASO-0622 fase 2: consumidor de desconocidos/reclamar (lib/pilot/numero-jose.js). Con la política del PMS apagada (hoy)
+// el PMS devuelve [] y aquí no pasa nada. La presentación sale por el 4425 con el token de José; los primeros mensajes del
+// cliente entran al camino comercial de Miu por recibirWebhookMeta (interno). Un 503 del camino comercial cuenta como falla.
+async function enviarTextoJose(to, body) {
+  const phone = normalizePhone(to);
+  if (!phone || !NUMERO_JOSE.activo) throw Object.assign(new Error('numero_jose_inactivo'), { code: 'numero_jose_inactivo' });
+  const response = await axios.post(whatsappMessagesUrl(NUMERO_JOSE.phoneNumberId), { messaging_product: 'whatsapp', to: phone, text: { body } },
+    { headers: { Authorization: `Bearer ${NUMERO_JOSE.token}`, 'Content-Type': 'application/json' }, timeout: 15000 });
+  return response.data?.messages?.[0]?.id || null;
+}
+async function inyectarEnMiu(body) {
+  let estado = null;
+  const res = { status(c) { estado = c; return this; }, sendStatus(c) { estado = c; return this; }, json() { return this; }, send() { return this; } };
+  await recibirWebhookMeta({ body, rawBody: null, query: {}, headers: {}, get: () => undefined }, res, { interno: true });
+  if (estado && estado >= 400) throw Object.assign(new Error(`miu_${estado}`), { code: `miu_${estado}` });
+}
+let entregasJoseCorriendo = false;
+async function atenderEntregasJose() {
+  if (entregasJoseCorriendo || !NUMERO_JOSE.activo || !M0_CLOSED_PILOT_ENABLED) return;
+  entregasJoseCorriendo = true;
+  try {
+    const r = await atenderEntregasDesconocidos({ pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL, phoneNumberId: NUMERO_JOSE.phoneNumberId,
+      miuId: process.env.PHONE_NUMBER_ID, enviarTexto: enviarTextoJose, inyectar: inyectarEnMiu, enviados: enviadosPropiosJose });
+    if (r.entregas) console.info('[numero-jose] desconocidos', r);
+  } finally { entregasJoseCorriendo = false; }
+}
+if (NUMERO_JOSE.activo && M0_CLOSED_PILOT_ENABLED) {
+  const entregasJoseTimer = setInterval(() => { atenderEntregasJose().catch(() => {}); }, Number(process.env.NUMERO_JOSE_RECLAMAR_MS || 60000));
+  entregasJoseTimer.unref();
+}
 
 // ===============================
 // Health & debug
