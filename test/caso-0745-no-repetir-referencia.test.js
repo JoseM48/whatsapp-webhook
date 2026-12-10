@@ -59,7 +59,69 @@ test('mayúsculas y tildes no cambian el reconocimiento', () => {
   assert.match(r.texto, /otra zona/);
 });
 
+// ---- Vuelta 2 (auditor externo, 10-dic): sus 4 casos en rojo con f5ecb00. Historial: Cami ya dijo la tarifa
+// de referencia ($3.536.000, enero) y ofreció la lista de espera una vez (T1); la persona sigue preguntando.
+const CIERRE = /gracias por escribirnos|cuando quieras volver|quedo atenta/i;
+
+test('auditor 1: «¿y el LF-305?» → la tarifa NUEVA del LF-305 sale (otra cifra, otro apartamento)', () => {
+  const borrador = 'Para LF-305 la tarifa de referencia actual es $4.100.000 al mes. Si quieres, te anoto en la lista de espera.';
+  const r = sinTextosFijosRepetidos(borrador, [T1], { mensajeHuesped: '¿y el LF-305?' });
+  assert.match(r.texto, /\$4\.100\.000/, r.texto);
+  assert.match(r.texto, /LF-305/);
+});
+
+test('auditor 2: «y para marzo?» → sale la tarifa de marzo, no una despedida', () => {
+  const borrador = 'Para marzo la tarifa de referencia es $3.600.000 al mes.';
+  const r = sinTextosFijosRepetidos(borrador, [T1], { mensajeHuesped: 'y para marzo?' });
+  assert.match(r.texto, /\$3\.600\.000/, r.texto);
+  assert.doesNotMatch(r.texto, CIERRE);
+});
+
+test('auditor 3: «no gracias, mejor para febrero» → sale la tarifa de febrero, no una despedida', () => {
+  const borrador = 'Para febrero la tarifa de referencia es $3.500.000 al mes. Te anoto en la lista de espera para esas fechas, sin pago ni compromiso.';
+  const r = sinTextosFijosRepetidos(borrador, [T1], { mensajeHuesped: 'no gracias, mejor para febrero' });
+  assert.match(r.texto, /\$3\.500\.000/, r.texto);
+  assert.doesNotMatch(r.texto, CIERRE);
+});
+
+test('auditor 4: «no gracias, ¿y tienen parqueadero?» → sale la respuesta del parqueadero, no una despedida', () => {
+  for (const borrador of [
+    'Sí, el edificio tiene parqueadero… La tarifa de referencia sigue siendo la que te conté.',
+    'Sí, el edificio tiene parqueadero para carro y moto, sin costo adicional. La tarifa de referencia sigue siendo la que te conté.'
+  ]) {
+    const r = sinTextosFijosRepetidos(borrador, [T1], { mensajeHuesped: 'no gracias, ¿y tienen parqueadero?' });
+    assert.match(r.texto, /parqueadero/, r.texto);
+    assert.doesNotMatch(r.texto, CIERRE);
+  }
+});
+
+test('vuelta 2: la MISMA cifra para OTRO apartamento u otro mes no es «ya dicha»', () => {
+  const otroApto = 'Para el LF-412 la tarifa de referencia de hoy es $3.536.000 al mes.';
+  assert.match(sinTextosFijosRepetidos(otroApto, [T1], { mensajeHuesped: 'y el 412?' }).texto, /LF-412.*\$3\.536\.000/);
+  const otroMes = 'Para llegar en junio la tarifa de referencia de hoy es $3.536.000 al mes.';
+  assert.match(sinTextosFijosRepetidos(otroMes, [T1], { mensajeHuesped: 'y en junio?' }).texto, /junio.*\$3\.536\.000/);
+});
+
+test('vuelta 2: si todo lo del borrador ya se dijo y la persona NO rechazó, no hay despedida: remite y deja un paso', () => {
+  // Dos ofertas previas (T1 y T3): la lista ya no se repite aunque no haya rechazo; la referencia tampoco.
+  const r = sinTextosFijosRepetidos(T2, [T1, T3], { mensajeHuesped: 'mmm ok, déjame pensarlo' });
+  assert.doesNotMatch(r.texto, CIERRE);
+  sinReferencia(r.texto); sinEspera(r.texto);
+  assert.match(r.texto, /\?/, r.texto);
+});
+
+test('vuelta 2: «no» dentro de una pregunta no es rechazo total', () => {
+  const borrador = 'Entiendo. La tarifa de REFERENCIA de hoy es $3.536.000 al mes. El apartamento sí admite mascotas pequeñas.';
+  const r = sinTextosFijosRepetidos(borrador, [T1], { mensajeHuesped: 'no gracias, pero admiten mascotas?' });
+  assert.match(r.texto, /mascotas/, r.texto);
+  assert.doesNotMatch(r.texto, CIERRE);
+  sinReferencia(r.texto);
+});
+
 test('voz (paridad, dominio 25): las Camis de voz cierran tras un «no, gracias» y ofrecen la alternativa una sola vez', () => {
   assert.match(voz.NO_REPETIR_VOZ, /no, gracias/i);
   assert.match(voz.NO_REPETIR_VOZ, /una sola vez/i);
+  // Vuelta 2: una cifra nueva (otro apartamento, otro mes) sí se dice, y el cierre es solo si TODO es un no o una despedida.
+  assert.match(voz.NO_REPETIR_VOZ, /otra cifra|otro apartamento/i);
+  assert.match(voz.NO_REPETIR_VOZ, /todo lo que dijo/i);
 });
