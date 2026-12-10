@@ -139,3 +139,28 @@ test('CASO-0745 (3c) cierre suave solo si el último mensaje de Cami no terminó
     assert.equal(ar.paqueteSinReferenciaYaDada(PAQ(), { guestText: t, transcript: pregunta }).deterministic_text, ar.DESPEDIDA_0745, t);
   }
 });
+
+// ---- Pedidos del auditor externo (10-dic 1:25 p. m.) ----
+test('CASO-0745 (5) estadía o apartamento NUEVO con cifra distinta: la tarifa nueva sigue obligatoria', async () => {
+  const nuevo = () => ({ ...PAQ(), deterministic_text: BLOQUE.replace('$3.100.000', '$4.800.000'),
+    numbers: [{ id: 'referencia.tarifa', label: 'tarifa de REFERENCIA mensual', formatted: '$4.800.000' }] });
+  for (const t of ['Mejor del 1 de marzo al 30 de junio de 2028', 'y para el LF-510 en esas fechas', 'Entonces para dos meses desde abril de 2028', 'Y un apartamento de dos habitaciones']) {
+    const p = nuevo();
+    assert.equal(ar.paqueteSinReferenciaYaDada(p, { guestText: t, transcript: CON_BLOQUE }), p, t);
+  }
+  const mal = esc(() => ({ valid: false, failure_reasons: ['x'] }));
+  const f = await corre(mal, nuevo(), 'Mejor del 1 de marzo al 30 de junio de 2028', CON_BLOQUE);
+  assert.match(f.text, /\$4\.800\.000/);
+  assert.deepEqual(ids(mal.validados[0].packet), ['reference_quote', 'waitlist_offer']);
+});
+
+test('CASO-0745 (6) un «no» a OTRA pregunta de Cami no la despide', () => {
+  const tras = (q) => [...CON_BLOQUE, { role: 'guest', text: '¿Tienen parqueadero?', at: HORA }, { role: 'cami', text: q, at: new Date(Date.now() - 1800 * 1000).toISOString() }];
+  for (const [q, t] of [['Sí, hay parqueadero. ¿Viajas con mascota?', 'No'], ['Claro. ¿Necesitas factura a nombre de empresa?', 'no'], ['¿Tus fechas son fijas?', 'No, gracias'], ['¿Ya conoces el edificio?', 'ya no']]) {
+    assert.notEqual(ar.paqueteSinReferenciaYaDada(PAQ(), { guestText: t, transcript: tras(q) }).deterministic_text, ar.DESPEDIDA_0745, q);
+  }
+  // A la oferta de la lista, a «¿Te busco otras fechas…?» o sin pregunta final, el «no» sí es rechazo.
+  for (const q of ['¿Quieres que te anote en la lista de espera?', ar.REMITE_0745, 'Sí, hay parqueadero.']) {
+    assert.equal(ar.paqueteSinReferenciaYaDada(PAQ(), { guestText: 'No', transcript: tras(q) }).deterministic_text, ar.DESPEDIDA_0745, q);
+  }
+});
