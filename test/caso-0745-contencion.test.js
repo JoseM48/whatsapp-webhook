@@ -108,7 +108,7 @@ test('CASO-0745 (4) primera vez (sin bloque en 24 h) o bloque de hace más de un
 });
 
 test('CASO-0745 (3b) rechazos reales del lead 524 y cierres relajan; «¿cuánto era?» no', () => {
-  for (const t of ['No, no muchas gracias', 'no muchas gracias', 'bueno gracias', 'Bueno, gracias', 'gracias, por ahora no', 'vale, gracias']) {
+  for (const t of ['No, no muchas gracias', 'no muchas gracias', 'bueno gracias', 'Bueno, gracias', 'gracias, por ahora no']) {
     const p = PAQ();
     const r = ar.paqueteSinReferenciaYaDada(p, { guestText: t, transcript: CON_BLOQUE });
     assert.notEqual(r, p, t);
@@ -119,5 +119,23 @@ test('CASO-0745 (3b) rechazos reales del lead 524 y cierres relajan; «¿cuánto
   for (const t of ['¿cuánto era?', 'cuanto era', 'me repites el valor', 'me recuerdas la tarifa', 'la tarifa?']) {
     const p = PAQ();
     assert.equal(ar.paqueteSinReferenciaYaDada(p, { guestText: t, transcript: CON_BLOQUE }), p, t);
+  }
+});
+
+test('CASO-0745 (3c) cierre suave solo si el último mensaje de Cami no terminó en pregunta', () => {
+  const con = (texto) => [{ role: 'cami', text: BLOQUE, at: HORA }, { role: 'cami', text: texto, at: new Date(Date.now() - 1800 * 1000).toISOString() }];
+  const pregunta = con('¿Te anoto?');
+  const p = PAQ();
+  // Con el bloque ya enviado pero el último mensaje en pregunta, "dale, gracias" no es cierre: tampoco se relaja por "ya enviado" si no hay bloque.
+  const soloPregunta = [{ role: 'cami', text: '¿Te anoto?', at: HORA }];
+  assert.equal(ar.paqueteSinReferenciaYaDada(p, { guestText: 'dale, gracias', transcript: soloPregunta }), p);
+  const rel = ar.paqueteSinReferenciaYaDada(PAQ(), { guestText: 'dale, gracias', transcript: pregunta });
+  assert.notEqual(rel.deterministic_text, ar.DESPEDIDA_0745, 'con pregunta al final no es despedida');
+  const sinPregunta = con('Listo, quedó anotado.');
+  for (const t of ['listo, gracias', 'dale, gracias', 'vale, gracias', 'ok gracias', 'perfecto gracias']) {
+    assert.equal(ar.paqueteSinReferenciaYaDada(PAQ(), { guestText: t, transcript: sinPregunta }).deterministic_text, ar.DESPEDIDA_0745, t);
+  }
+  for (const t of ['no', 'no gracias', 'no muchas gracias', 'gracias, por ahora no', 'bueno gracias']) {
+    assert.equal(ar.paqueteSinReferenciaYaDada(PAQ(), { guestText: t, transcript: pregunta }).deterministic_text, ar.DESPEDIDA_0745, t);
   }
 });
