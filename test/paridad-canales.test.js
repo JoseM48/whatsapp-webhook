@@ -371,9 +371,13 @@ test('chat y llamada mandan el lead a check_availability y quote_stay (r4b, pari
   assert.match(voz, /item\.name === 'get_policy' \|\| item\.name === 'quote_stay' \|\| item\.name === 'check_availability'/);
 });
 
-test('CASO-0744: pedir trabajo recibe el mismo texto fijo en chat/nota de voz y en la llamada (REGLAS_TEO G7.6)', () => {
+test('CASO-0744 v2: pedir trabajo lo responde el PMS en los tres canales (chat/nota de voz: señal pide_trabajo; llamada: evaluar_uso_aceptable)', () => {
   const ua = require('../lib/pilot/uso-aceptable');
-  assert.ok(ua.INSTRUCCION_CHAT.includes(ua.PEDIR_TRABAJO_TEXTO), 'chat y nota de voz');
-  assert.ok(ua.INSTRUCCION_VOZ.includes(ua.PEDIR_TRABAJO_TEXTO), 'llamada');
-  assert.equal(ua.esPedirTrabajo('Hola, busco trabajo en aseo'), true);
+  // Chat y nota de voz: el modelo solo señala; el texto no está en el prompt (lo pone el PMS).
+  assert.equal(ua.INSTRUCCION_CHAT.includes(ua.PEDIR_TRABAJO_TEXTO), false);
+  assert.match(ua.INSTRUCCION_CHAT, /asks_us_for_job/);
+  assert.deepEqual(ua.senalPedirTrabajo(null, 'Hola, busco trabajo en aseo'), { acceptable_use: null, pide_trabajo: { canal: 'chat' } });
+  // Llamada: la misma herramienta que va al PMS, con su decisión propia.
+  assert.ok(ua.HERRAMIENTA_VOZ.parameters.properties.decision.enum.includes('pide_trabajo'));
+  assert.match(ua.INSTRUCCION_VOZ, /decision "pide_trabajo"/);
 });

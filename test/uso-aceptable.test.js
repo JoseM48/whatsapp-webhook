@@ -105,40 +105,101 @@ test('ruta conversacional: el filtro de campos del enrutador deja pasar acceptab
   assert.ok(PMS_INTERPRETATION_FIELDS.includes('acceptable_use'));
 });
 
-// CASO-0744 (REGLAS_TEO G7.6): quien PIDE trabajo no es «empleo» restringido: permitido + texto fijo.
+// CASO-0744 (REGLAS_TEO G7.6) vuelta 2 (auditor 10-dic): quien PIDE trabajo viaja al PMS como la
+// señal propia `pide_trabajo` ({canal}) y SIN acceptable_use; el PMS responde el texto fijo.
+// Un anuncio de empleo (propio o de un tercero) sigue «empleo» restringido.
 const PIDEN_TRABAJO = ['Hola, busco trabajo en aseo', '¿Tienen vacantes?', 'Quiero trabajar con ustedes',
-  'Trabajo en aseo general y también manipuladora de alimentos. Hay oferta laboral', 'Les dejo mi hoja de vida'];
-const PUBLICAR_OFERTA = ['Necesito que publiquen esta oferta de empleo: se busca cocinero', '¿Pueden difundir una vacante de mi empresa?',
-  'Quiero que pongan un anuncio de empleo en su página'];
+  'Trabajo en aseo general y también manipuladora de alimentos. Hay oferta laboral', 'Les dejo mi hoja de vida',
+  '¿Reciben hojas de vida?', 'Estoy buscando empleo, ¿ustedes están contratando?', 'Busco trabajo, les comparto mi hoja de vida'];
+const ANUNCIOS_EMPLEO = ['Necesito que publiquen esta oferta de empleo: se busca cocinero', '¿Pueden difundir una vacante de mi empresa?',
+  'Quiero que pongan un anuncio de empleo en su página',
+  // Las dos frases del auditor (10-dic):
+  'Hay oferta laboral en mi empresa, me colaboran publicándola en sus redes',
+  'Hay trabajo para 3 meseros en mi restaurante, ayúdenme con el aviso',
+  'Tenemos vacantes en mi negocio, ¿las pueden compartir?', 'Estamos contratando aseadora, ¿me ayudan a anunciarlo?'];
+const V2_BASE = { intent: 'other', language: 'es', stay: { arrival: { kind: 'none' }, duration: {}, guests: {} } };
 
-test('CASO-0744: pedir trabajo es permitido aunque el modelo diga «empleo» (chat y nota de voz, ruta legacy y v2)', () => {
-  const empleo = { decision: 'restringido', category: 'empleo', summary: 'Pide trabajo' };
-  const base = { intent: 'other', language: 'es', stay: { arrival: { kind: 'none' }, duration: {}, guests: {} } };
-  for (const t of PIDEN_TRABAJO) {
-    assert.equal(ua.esPedirTrabajo(t), true, t);
-    assert.equal(ua.normalizarUsoAceptable(empleo, { texto: t }), null, t);
-    assert.equal(reconcileInterpretation(t, { acceptable_use: empleo }, { today: '2026-12-10' }).acceptable_use, null, t);
-    assert.equal('acceptable_use' in projectToLegacyInterpretation({ ...base, acceptable_use: empleo }, { texto: t }), false, t);
-  }
-  assert.match(ua.PEDIR_TRABAJO_TEXTO, /oportunidad/);
-});
-
-test('CASO-0744: contraprueba, publicar una oferta de empleo sigue RESTRINGIDO', () => {
-  const empleo = { decision: 'restringido', category: 'empleo', summary: 'Publicar oferta' };
-  for (const t of PUBLICAR_OFERTA) {
+test('CASO-0744 v2: detector — pide trabajo solo cuando la persona habla de sí misma', () => {
+  for (const t of PIDEN_TRABAJO) assert.equal(ua.esPedirTrabajo(t), true, t);
+  for (const t of ANUNCIOS_EMPLEO) {
     assert.equal(ua.esPedirTrabajo(t), false, t);
-    assert.equal(ua.normalizarUsoAceptable(empleo, { texto: t }).category, 'empleo', t);
-    assert.equal(reconcileInterpretation(t, { acceptable_use: empleo }, { today: '2026-12-10' }).acceptable_use.category, 'empleo', t);
+    assert.equal(ua.esAnuncioEmpleo(t), true, t);
   }
-  // borde: pide trabajo y además pregunta por un apartamento: sigue permitido (la estadía se atiende aparte).
-  assert.equal(ua.esPedirTrabajo('Busco trabajo, y de paso ¿tienen apartamento para enero?'), true);
-  // borde: sin texto no se toca la decisión del modelo.
-  assert.equal(ua.normalizarUsoAceptable(empleo).category, 'empleo');
+  for (const t of ['Busco apartamento para enero', 'Hola, ¿tienen disponibilidad?', 'Vi su anuncio del apartamento']) {
+    assert.equal(ua.esPedirTrabajo(t), false, t);
+  }
 });
 
-test('CASO-0744 paridad: chat, nota de voz y llamada dan el mismo trato y el mismo texto fijo', () => {
-  assert.ok(SYSTEM_PROMPT.includes(ua.PEDIR_TRABAJO_TEXTO), 'chat y nota de voz (mismo intérprete)');
-  assert.ok(ua.INSTRUCCION_CHAT.includes('PEDIR TRABAJO'));
-  assert.ok(ua.INSTRUCCION_VOZ.includes(ua.PEDIR_TRABAJO_TEXTO), 'llamada');
-  assert.match(ua.INSTRUCCION_VOZ, /NO uses evaluar_uso_aceptable ni consultar_al_equipo/);
+test('CASO-0744 v2: quien pide trabajo viaja como pide_trabajo y sin acceptable_use (legacy, v2 y publicInterpretation)', () => {
+  const empleo = { decision: 'restringido', category: 'empleo', summary: 'Pide trabajo', asks_us_for_job: false };
+  const permitido = { decision: 'permitido', category: 'ninguna', summary: null, asks_us_for_job: false };
+  for (const t of PIDEN_TRABAJO) {
+    for (const raw of [empleo, permitido, null]) {
+      const r = reconcileInterpretation(t, { acceptable_use: raw }, { today: '2026-12-10' });
+      assert.deepEqual(r.pide_trabajo, { canal: 'chat' }, t);
+      assert.equal(r.acceptable_use, null, t);
+      const p = publicInterpretation(r);
+      assert.deepEqual(p.pide_trabajo, { canal: 'chat' }, t);
+      assert.equal('acceptable_use' in p, false, t);
+      const v = projectToLegacyInterpretation({ ...V2_BASE, acceptable_use: raw }, { texto: t });
+      assert.deepEqual(v.pide_trabajo, { canal: 'chat' }, t);
+      assert.equal('acceptable_use' in v, false, t);
+    }
+  }
+  // Lo que el detector no ve (auditor: «me interesa la vacante») lo señala el modelo.
+  const r = reconcileInterpretation('Me interesa la vacante', { acceptable_use: { ...permitido, asks_us_for_job: true } }, { today: '2026-12-10' });
+  assert.deepEqual(r.pide_trabajo, { canal: 'chat' });
+});
+
+test('CASO-0744 v2: contraprueba — un anuncio de empleo sigue RESTRINGIDO «empleo» y nunca es pide_trabajo', () => {
+  for (const t of ANUNCIOS_EMPLEO) {
+    // Aunque el modelo se equivoque y diga que pide trabajo, o diga permitido.
+    for (const raw of [{ decision: 'restringido', category: 'empleo', summary: 'Publicar oferta', asks_us_for_job: false },
+      { decision: 'permitido', category: 'ninguna', summary: null, asks_us_for_job: true }]) {
+      const r = reconcileInterpretation(t, { acceptable_use: raw }, { today: '2026-12-10' });
+      assert.equal(r.pide_trabajo, null, t);
+      assert.equal(r.acceptable_use.decision, 'restringido', t);
+      assert.equal(r.acceptable_use.category, 'empleo', t);
+      assert.equal('pide_trabajo' in publicInterpretation(r), false, t);
+      const v = projectToLegacyInterpretation({ ...V2_BASE, acceptable_use: raw }, { texto: t });
+      assert.equal(v.acceptable_use.category, 'empleo', t);
+      assert.equal('pide_trabajo' in v, false, t);
+    }
+  }
+  // Prohibido gana siempre; otro restringido del mismo mensaje también (Teo revisa).
+  const arma = reconcileInterpretation('Busco trabajo y un revólver', { acceptable_use: { decision: 'prohibido', category: 'armas_explosivos',
+    summary: 'Pide un arma', asks_us_for_job: true } }, { today: '2026-12-10' });
+  assert.equal(arma.pide_trabajo, null);
+  assert.equal(arma.acceptable_use.decision, 'prohibido');
+  const prestamo = reconcileInterpretation('Busco trabajo y un préstamo', { acceptable_use: { decision: 'restringido',
+    category: 'credito_servicios_financieros', summary: 'Préstamo', asks_us_for_job: true } }, { today: '2026-12-10' });
+  assert.equal(prestamo.pide_trabajo, null);
+  assert.equal(prestamo.acceptable_use.category, 'credito_servicios_financieros');
+  // Un mensaje normal no lleva la clave (un PMS anterior, de esquema estricto, no la conoce).
+  const normal = reconcileInterpretation('Busco apartamento del 1 al 30 de enero', { acceptable_use: { decision: 'permitido',
+    category: 'ninguna', summary: null, asks_us_for_job: false } }, { today: '2026-12-10' });
+  assert.equal('pide_trabajo' in publicInterpretation(normal), false);
+});
+
+test('CASO-0744 v2 paridad: chat y nota de voz mandan pide_trabajo con su canal; la llamada usa la misma herramienta', async () => {
+  const enviados = [];
+  const responder = createM0CommercialResponder({
+    capture: async () => ({}), pms: {}, logger: { info() {}, warn() {}, error() {} },
+    ai: { async interpret({ text }) { return reconcileInterpretation(text, { acceptable_use: { decision: 'permitido', category: 'ninguna',
+      summary: null, asks_us_for_job: false } }, { today: '2026-12-10' }); } },
+    closedPilot: { async completeCommercial(body) { enviados.push(body); return { deliveries: [] }; } }
+  });
+  await responder.processCaptured({ from: '573000000001', text: 'busco trabajo en aseo', messageId: 'wamid.PT1', today: '2026-12-10' });
+  await responder.processCaptured({ from: '573000000001', text: 'busco trabajo en aseo', messageId: 'wamid.PT2', today: '2026-12-10', canal: 'nota_voz' });
+  assert.deepEqual(enviados[0].interpretation.pide_trabajo, { canal: 'chat' });
+  assert.equal('acceptable_use' in enviados[0].interpretation, false);
+  assert.deepEqual(enviados[1].interpretation.pide_trabajo, { canal: 'nota_voz' });
+  // Llamada: la herramienta acepta decision pide_trabajo y la instrucción manda decir el texto tal cual.
+  assert.ok(ua.HERRAMIENTA_VOZ.parameters.properties.decision.enum.includes('pide_trabajo'));
+  assert.match(ua.INSTRUCCION_VOZ, /decision "pide_trabajo"/);
+  assert.match(ua.INSTRUCCION_VOZ, /EXACTAMENTE/);
+  // El modelo del chat ya no escribe la respuesta: solo señala asks_us_for_job.
+  assert.ok(ua.acceptableUseSchema.required.includes('asks_us_for_job'));
+  assert.ok(SYSTEM_PROMPT.includes('asks_us_for_job'));
+  assert.equal(SYSTEM_PROMPT.includes(ua.PEDIR_TRABAJO_TEXTO), false, 'el texto fijo no está en el prompt: lo pone el PMS');
 });

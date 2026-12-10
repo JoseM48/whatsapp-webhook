@@ -25,15 +25,16 @@ const sha = (t) => crypto.createHash('sha256').update(typeof t === 'string' ? t 
 
 // Huellas de la base 1eb0a0c (antes de P6). Si cambia un prompt de Miu a propósito, se
 // actualiza aquí en el mismo commit (y se revisa que A22 siga limpio). CASO-0613 (2-dic): writer, comprensión y
-// esquema v2 cambian a propósito (salida fijada por el huésped).
+// esquema v2 cambian a propósito (salida fijada por el huésped). CASO-0744 vuelta 2 (10-dic): comprensión,
+// interpretación y los dos esquemas cambian a propósito (uso aceptable: asks_us_for_job; pedir trabajo lo responde el PMS).
 const HUELLAS_MIU = {
   writer: '0943d32bfeb46a7c576569ec794a3206458f519ddfe61913b6573f351c540031',
-  comprension: 'dd57575f58e0f8d74f44caab8e6dcb82fcc1c073720c39dec2cf70d0224906ed',
-  interpretacion: '0281a52deb05c59ac616eaa281dc1e20adbb80315dfbfdcbce9557d1497320e7',
+  comprension: 'f0ff796497c0f165826c5bbd18825ba9b342c933b645342fd6e0459130c0d785',
+  interpretacion: '1b0160ff4e5bd4b012dc708290fe87fb6954f5d6d5c0eb3c0b4351f074462c66',
   redaccion: '7866fa7da6b519b5a98a968d91967c8f6d7158deb4fa9e782a60e3a467b0e1e2',
   reescritura_es: '3843a22dd179b749fae15097c8b0904482031766163d5843fced9c92eb998007',
-  esquema_v2: '856194fc4e25394529f36493ef7f0979e5644b3b298a365d3123840a691d0248',
-  esquema_v1: '90e7cd28eee6b4f2ca1f5c4053797949670c5d94ea212b8d3b78968bde5aa00e'
+  esquema_v2: '213aa2ce09b1b8c4e5af1cff632d28eebb0dc06bcca676aecccc0ac3fd262859',
+  esquema_v1: '9d13c2135c8bb4c9fdbaff42343036bcb2c307237d4811ff124d5fa3efd8ea91'
 };
 
 // Palabras prohibidas para otra propiedad (R3). Independiente del módulo a propósito.

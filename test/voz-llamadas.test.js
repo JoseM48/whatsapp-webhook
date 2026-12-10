@@ -1204,6 +1204,32 @@ test('uso aceptable en la llamada: registra en el PMS, devuelve el texto y no ej
   await tick();
 });
 
+// CASO-0744 vuelta 2 (paridad, dominio 25): quien pide trabajo en la llamada pasa por el PMS (marca
+// de aspirante) y Cami dice el texto que devuelve el PMS; sin PMS, el mismo texto fijo de respaldo.
+test('CASO-0744 llamada: pide_trabajo registra en el PMS y devuelve el texto fijo; respaldo si el PMS cae', async () => {
+  const { PEDIR_TRABAJO_TEXTO } = require('../lib/pilot/uso-aceptable');
+  const m = montar();
+  await m.manager.handleWebhook(firmado(eventoEntrante('rtc_test_pt'))).procesando;
+  const ws = FakeWs.ultima;
+  mensaje(ws, { type: 'response.done', response: { output: [{ type: 'function_call', name: 'evaluar_uso_aceptable', call_id: 'fc_pt',
+    arguments: JSON.stringify({ decision: 'pide_trabajo', categoria: 'empleo', resumen: 'Busca trabajo en aseo' }) }] } });
+  await tick();
+  assert.deepEqual(m.de('uso_aceptable'), [{ call_id: 'rtc_test_pt', decision: 'pide_trabajo', categoria: 'empleo', resumen: 'Busca trabajo en aseo' }]);
+  const r = JSON.parse(ws.enviados.find((e) => e.item?.call_id === 'fc_pt').item.output);
+  assert.equal(r.data.decision, 'pide_trabajo');
+  assert.equal(r.data.texto_para_decir, 'TEXTO PMS pide_trabajo');
+  assert.equal(r.data.decir_exactamente, true);
+  assert.equal('no_ejecutar' in r.data, false);
+  m.fallarUsoAceptable();
+  mensaje(ws, { type: 'response.done', response: { output: [{ type: 'function_call', name: 'evaluar_uso_aceptable', call_id: 'fc_pt2',
+    arguments: JSON.stringify({ decision: 'pide_trabajo', categoria: 'empleo', resumen: 'Busca trabajo' }) }] } });
+  await tick();
+  const r2 = JSON.parse(ws.enviados.find((e) => e.item?.call_id === 'fc_pt2').item.output);
+  assert.equal(r2.data.texto_para_decir, PEDIR_TRABAJO_TEXTO);
+  ws.close();
+  await tick();
+});
+
 test('uso aceptable: la herramienta y la instrucción están en todos los perfiles de la llamada', () => {
   for (const opciones of [{}, { sinComerciales: true }, { aliado: true }]) {
     assert.ok(herramientasDeVoz(opciones).some((h) => h.name === 'evaluar_uso_aceptable'), JSON.stringify(opciones));
