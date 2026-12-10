@@ -27,8 +27,9 @@ const sha = (t) => crypto.createHash('sha256').update(typeof t === 'string' ? t 
 // actualiza aquí en el mismo commit (y se revisa que A22 siga limpio). CASO-0613 (2-dic): writer, comprensión y
 // esquema v2 cambian a propósito (salida fijada por el huésped). CASO-0744 vuelta 2 (10-dic): comprensión,
 // interpretación y los dos esquemas cambian a propósito (uso aceptable: asks_us_for_job; pedir trabajo lo responde el PMS).
+// CASO-0745 contención (10-dic): writer cambia a propósito (regla no repetir tarifa/lista).
 const HUELLAS_MIU = {
-  writer: '0943d32bfeb46a7c576569ec794a3206458f519ddfe61913b6573f351c540031',
+  writer: '936df2f37c4bf284b9c4601f94151cf1c4da647f6a19e3f3449d75d090534595',
   comprension: 'f0ff796497c0f165826c5bbd18825ba9b342c933b645342fd6e0459130c0d785',
   interpretacion: '1b0160ff4e5bd4b012dc708290fe87fb6954f5d6d5c0eb3c0b4351f074462c66',
   redaccion: '7866fa7da6b519b5a98a968d91967c8f6d7158deb4fa9e782a60e3a467b0e1e2',
