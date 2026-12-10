@@ -25,9 +25,9 @@ const sha = (t) => crypto.createHash('sha256').update(typeof t === 'string' ? t 
 
 // Huellas de la base 1eb0a0c (antes de P6). Si cambia un prompt de Miu a propósito, se
 // actualiza aquí en el mismo commit (y se revisa que A22 siga limpio). CASO-0613 (2-dic): writer, comprensión y
-// esquema v2 cambian a propósito (salida fijada por el huésped).
+// esquema v2 cambian a propósito (salida fijada por el huésped). CASO-0745 (10-dic): writer cambia a propósito (regla no repetir tarifa/lista).
 const HUELLAS_MIU = {
-  writer: '0943d32bfeb46a7c576569ec794a3206458f519ddfe61913b6573f351c540031',
+  writer: '936df2f37c4bf284b9c4601f94151cf1c4da647f6a19e3f3449d75d090534595',
   comprension: 'dd57575f58e0f8d74f44caab8e6dcb82fcc1c073720c39dec2cf70d0224906ed',
   interpretacion: '0281a52deb05c59ac616eaa281dc1e20adbb80315dfbfdcbce9557d1497320e7',
   redaccion: '7866fa7da6b519b5a98a968d91967c8f6d7158deb4fa9e782a60e3a467b0e1e2',
