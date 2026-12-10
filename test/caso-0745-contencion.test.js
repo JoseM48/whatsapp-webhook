@@ -23,6 +23,6 @@ test('CASO-0745 llamada de Miu lleva la regla', () => {
 test('CASO-0745 otros negocios y propiedades NO la llevan', () => {
   assert.doesNotMatch(writer.writerSystemPrompt(mp.marcaDePropiedad('a22', { property_key: 'a22', nombre_marca: 'Studio A22 Coliving', ciudad: 'Cali', zona: 'Pance' })), /NO REPETIR \(CASO-0745/);
   assert.doesNotMatch(voz.instruccionesCamiTenGoVoz({ hoy: '2026-12-10' }), CLAVE);
-  const marca = voz.marcaDesdeInicio({ nombre: 'X' });
+  const marca = voz.marcaDesdeInicio({ marca_nombre: 'X' });
   assert.doesNotMatch(voz.instruccionesCamiMarcaVoz({ hoy: '2026-12-10', marca }), CLAVE);
 });
