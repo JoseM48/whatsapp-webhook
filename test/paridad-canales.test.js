@@ -370,3 +370,10 @@ test('chat y llamada mandan el lead a check_availability y quote_stay (r4b, pari
   assert.match(router, /check_availability: \{ lead_id: tramoLeadId \}, quote_stay: \{ lead_id: tramoLeadId \}/);
   assert.match(voz, /item\.name === 'get_policy' \|\| item\.name === 'quote_stay' \|\| item\.name === 'check_availability'/);
 });
+
+test('CASO-0744: pedir trabajo recibe el mismo texto fijo en chat/nota de voz y en la llamada (REGLAS_TEO G7.6)', () => {
+  const ua = require('../lib/pilot/uso-aceptable');
+  assert.ok(ua.INSTRUCCION_CHAT.includes(ua.PEDIR_TRABAJO_TEXTO), 'chat y nota de voz');
+  assert.ok(ua.INSTRUCCION_VOZ.includes(ua.PEDIR_TRABAJO_TEXTO), 'llamada');
+  assert.equal(ua.esPedirTrabajo('Hola, busco trabajo en aseo'), true);
+});
