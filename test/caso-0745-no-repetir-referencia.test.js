@@ -22,10 +22,12 @@ test('el cliente dice «no, gracias» tras la primera oferta: Cami cierra en una
   // párrafo idéntico (ver caso-0745-no-repetir-vuelta6.test.js).
   const r = sinTextosFijosRepetidos(T2, [T1], { mensajeHuesped: 'No, no muchas gracias' });
   sinEspera(r.texto);
+  // Vuelta 7: T2 era todo el bloque (más una cortesía): se quita y sale el texto aprobado por José.
+  assert.equal(r.texto, '¿Te busco otras fechas u otro apartamento?');
+  // La primera oración de T1 («Perfecto, sería para una persona… 360 noches») no es del bloque y se queda.
   const c = sinTextosFijosRepetidos(T1, [T1], { mensajeHuesped: 'No, no muchas gracias' });
-  assert.ok(c.texto.split('\n').length === 1 && c.texto.length < 160, c.texto);
-  assert.match(c.texto, /gracias/i);
-  sinReferencia(c.texto); sinEspera(c.texto);
+  assert.match(c.texto, /360 noches/);
+  assert.doesNotMatch(c.texto, /referencia|reservable/i);
 });
 
 test('reproducción completa: la referencia sale una vez y los turnos 2, 3 y 4 no la repiten', () => {
@@ -40,7 +42,6 @@ test('reproducción completa: la referencia sale una vez y los turnos 2, 3 y 4 n
   // es la oferta de la lista de espera (t2 por el rechazo; t3 y t4 por haberse ofrecido 2 veces o cerrado).
   for (const t of [t2, t3, t4]) { sinEspera(t); assert.ok(t.trim().length > 0); }
   assert.match(t3, /econ[oó]mic/i, 'lo útil del turno (entendió que busca algo más económico) se conserva');
-  assert.notEqual(t2, t4, 'la línea de cierre tampoco se repite igual');
 });
 
 test('borde 1: si pregunta cuánto cuesta, la referencia sale aunque ya se haya dicho', () => {
@@ -57,12 +58,14 @@ test('borde 3: otra cifra u otras fechas no son «lo mismo»; una oferta de list
   const nuevo = 'Para otras fechas, del 1 de marzo al 1 de mayo, ¿te sirve el LF-210: $3.000.000 al mes · 60 noches?';
   assert.equal(sinTextosFijosRepetidos(nuevo, [T1], { mensajeHuesped: 'y en marzo?' }).texto, nuevo);
   const oferta = 'Puedo anotarte en la lista de espera sin pago ni compromiso. ¿Te anoto?';
-  const r = sinTextosFijosRepetidos(oferta, [T1], { mensajeHuesped: 'ok' });
-  assert.match(r.texto, /te anoto/i);
+  // Vuelta 7: el bloque ya salió (T1 trae la referencia y la oferta): la oferta no se repite; si no queda nada, sale el texto aprobado.
+  assert.equal(sinTextosFijosRepetidos(oferta, [T1], { mensajeHuesped: 'ok' }).texto, '¿Te busco otras fechas u otro apartamento?');
+  // TEO-COLA #66: una oferta sola ya hecha UNA vez (sin la tarifa de referencia en el mismo mensaje) se deja.
+  assert.match(sinTextosFijosRepetidos(oferta, ['Hola, te anoto en la lista de espera sin pago ni compromiso.'], { mensajeHuesped: 'ok' }).texto, /te anoto/i);
 });
 
 test('mayúsculas y tildes no cambian el reconocimiento', () => {
-  const r = sinTextosFijosRepetidos('LA TARIFA DE REFERENCIA ES $3.536.000 AL MES. Dime si quieres ver otra zona.', ['la tarifa de referencia es $3.536.000 al mes'], { mensajeHuesped: 'mmm' });
+  const r = sinTextosFijosRepetidos('LA TARIFA DE REFERENCIA ES $3.536.000 AL MES. Dime si quieres ver otra zona.', ['la tarifa de referencia es $3.536.000 al mes. Si quieres te anoto en la lista de espera.'], { mensajeHuesped: 'mmm' });
   assert.doesNotMatch(r.texto, /REFERENCIA/);
   assert.match(r.texto, /otra zona/);
 });
@@ -112,7 +115,7 @@ test('vuelta 2: la MISMA cifra para OTRO apartamento u otro mes no es «ya dicha
 
 test('vuelta 2: si todo lo del borrador ya se dijo y la persona NO rechazó, no hay despedida: remite y deja un paso', () => {
   // Vuelta 6: el mismo párrafo ya enviado dos veces: todo es repetido, no hay rechazo ni pregunta → remite.
-  const r = sinTextosFijosRepetidos(T1, [T1, T1], { mensajeHuesped: 'mmm ok, déjame pensarlo' });
+  const r = sinTextosFijosRepetidos(T1.split('360 noches. ')[1], [T1, T1], { mensajeHuesped: 'mmm ok, déjame pensarlo' });
   assert.doesNotMatch(r.texto, CIERRE);
   sinReferencia(r.texto); sinEspera(r.texto);
   assert.match(r.texto, /\?/, r.texto);
@@ -157,16 +160,15 @@ test('auditor R2 caso 6: «¿sigue igual?» y la tarifa ya no aplica → sale lo
 });
 
 test('vuelta 3: lo que sale cuando todo ya se dijo y no hay rechazo nunca afirma que la tarifa sigue vigente (texto pendiente de José)', () => {
-  const r = sinTextosFijosRepetidos(T1, [T1, T1], { mensajeHuesped: 'mmm ok, déjame pensarlo' });
+  const r = sinTextosFijosRepetidos(T1.split('360 noches. ')[1], [T1, T1], { mensajeHuesped: 'mmm ok, déjame pensarlo' });
   assert.doesNotMatch(r.texto, AFIRMA_VIGENTE);
   assert.match(r.texto, /\?/);
 });
 
-test('voz (paridad, dominio 25): las Camis de voz cierran tras un «no, gracias» y ofrecen la alternativa una sola vez', () => {
-  assert.match(voz.NO_REPETIR_VOZ, /no, gracias/i);
-  // Vuelta 6: regla mínima (oración idéntica, oferta de la lista); el cierre es solo si TODO es un no o una despedida.
-  assert.match(voz.NO_REPETIR_VOZ, /oración idéntica/i);
-  assert.match(voz.NO_REPETIR_VOZ, /todo lo que dijo/i);
-  assert.match(voz.NO_REPETIR_VOZ, /ya no aplica/i);
-  assert.match(voz.NO_REPETIR_VOZ, /confírmala/i);
+test('voz (paridad, dominio 25): la misma regla, solo para el bloque «tarifa de referencia + lista de espera»', () => {
+  assert.match(voz.NO_REPETIR_VOZ, /SOLO para el bloque/);
+  assert.match(voz.NO_REPETIR_VOZ, /no gracias/i);
+  // (sin la palabra «apartamento»: esta instrucción también la usan las Camis de otros negocios)
+  assert.match(voz.NO_REPETIR_VOZ, /Te busco otras fechas u otra opción/);
+  assert.match(voz.NO_REPETIR_VOZ, /dirección, horarios y confirmaciones/);
 });
