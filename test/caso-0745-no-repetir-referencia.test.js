@@ -118,10 +118,48 @@ test('vuelta 2: «no» dentro de una pregunta no es rechazo total', () => {
   sinReferencia(r.texto);
 });
 
+// ---- Vuelta 3 (auditor externo R2, 10-dic): sus 4 casos en rojo con feaace3.
+const P1 = 'Para LF-309 la tarifa de referencia actual es $3.500.000 al mes. No es una cotización reservable. Si quieres, te anoto en la lista de espera, sin pago ni compromiso.';
+const P2 = 'La tarifa de referencia de hoy para LF-309 es $3.500.000 al mes. Si quieres te anoto en la lista de espera.';
+const AFIRMA_VIGENTE = /sigue igual|sigue en pie/i;
+
+test('auditor R2 caso 7: acepta la lista tras 2 ofertas → la confirmación sale', () => {
+  const r = sinTextosFijosRepetidos('Listo, te anoto en la lista de espera. Te escribimos primero apenas haya disponibilidad.', [P1, P2], { mensajeHuesped: 'si, por favor' });
+  assert.match(r.texto, /te anoto en la lista de espera/i, r.texto);
+  assert.doesNotMatch(r.texto, AFIRMA_VIGENTE);
+});
+
+test('auditor R2 caso 8: «dale, hagámoslo» → la confirmación sale', () => {
+  const r = sinTextosFijosRepetidos('Perfecto, te anoto en la lista de espera.', [P1, P2], { mensajeHuesped: 'dale, hagámoslo' });
+  assert.match(r.texto, /te anoto en la lista de espera/i, r.texto);
+});
+
+test('auditor R2 caso 1: «¿y uno más grande?» → sale la cifra en palabras («4,1 millones»), sin «sigue igual»', () => {
+  const r = sinTextosFijosRepetidos('Para uno más grande la tarifa de referencia es de 4,1 millones al mes.', [P1], { mensajeHuesped: 'y uno mas grande?' });
+  assert.match(r.texto, /4,1 millones/, r.texto);
+  assert.doesNotMatch(r.texto, AFIRMA_VIGENTE);
+  const r2 = sinTextosFijosRepetidos('Para uno más grande la tarifa de referencia es de tres millones y medio al mes.', [P1], { mensajeHuesped: 'y uno mas grande?' });
+  assert.match(r2.texto, /tres millones y medio/, r2.texto);
+});
+
+test('auditor R2 caso 6: «¿sigue igual?» y la tarifa ya no aplica → sale lo que dice el borrador, no «sigue igual»', () => {
+  const r = sinTextosFijosRepetidos('Esa tarifa de referencia ya no aplica, los precios se actualizan esta semana.', [P1], { mensajeHuesped: 'sigue igual?' });
+  assert.match(r.texto, /ya no aplica/, r.texto);
+  assert.doesNotMatch(r.texto, AFIRMA_VIGENTE);
+});
+
+test('vuelta 3: lo que sale cuando todo ya se dijo y no hay rechazo nunca afirma que la tarifa sigue vigente (texto pendiente de José)', () => {
+  const r = sinTextosFijosRepetidos(T2, [T1, T3], { mensajeHuesped: 'mmm ok, déjame pensarlo' });
+  assert.doesNotMatch(r.texto, AFIRMA_VIGENTE);
+  assert.match(r.texto, /\?/);
+});
+
 test('voz (paridad, dominio 25): las Camis de voz cierran tras un «no, gracias» y ofrecen la alternativa una sola vez', () => {
   assert.match(voz.NO_REPETIR_VOZ, /no, gracias/i);
   assert.match(voz.NO_REPETIR_VOZ, /una sola vez/i);
   // Vuelta 2: una cifra nueva (otro apartamento, otro mes) sí se dice, y el cierre es solo si TODO es un no o una despedida.
   assert.match(voz.NO_REPETIR_VOZ, /otra cifra|otro apartamento/i);
   assert.match(voz.NO_REPETIR_VOZ, /todo lo que dijo/i);
+  assert.match(voz.NO_REPETIR_VOZ, /ya no aplica/i);
+  assert.match(voz.NO_REPETIR_VOZ, /confírmale que la anotaste/i);
 });
