@@ -134,7 +134,8 @@ test('CASO-0744 v2: quien pide trabajo viaja como pide_trabajo y sin acceptable_
   const empleo = { decision: 'restringido', category: 'empleo', summary: 'Pide trabajo', asks_us_for_job: false };
   const permitido = { decision: 'permitido', category: 'ninguna', summary: null, asks_us_for_job: false };
   for (const t of PIDEN_TRABAJO) {
-    for (const raw of [empleo, permitido, null]) {
+    // Vuelta 3: pide_trabajo sale si el modelo lo marca (asks true), lo confirma (restringido empleo + detector) o no hay modelo.
+    for (const raw of [empleo, { ...permitido, asks_us_for_job: true }, null]) {
       const r = reconcileInterpretation(t, { acceptable_use: raw }, { today: '2026-12-10' });
       assert.deepEqual(r.pide_trabajo, { canal: 'chat' }, t);
       assert.equal(r.acceptable_use, null, t);
@@ -186,7 +187,7 @@ test('CASO-0744 v2 paridad: chat y nota de voz mandan pide_trabajo con su canal;
   const responder = createM0CommercialResponder({
     capture: async () => ({}), pms: {}, logger: { info() {}, warn() {}, error() {} },
     ai: { async interpret({ text }) { return reconcileInterpretation(text, { acceptable_use: { decision: 'permitido', category: 'ninguna',
-      summary: null, asks_us_for_job: false } }, { today: '2026-12-10' }); } },
+      summary: null, asks_us_for_job: true } }, { today: '2026-12-10' }); } },
     closedPilot: { async completeCommercial(body) { enviados.push(body); return { deliveries: [] }; } }
   });
   await responder.processCaptured({ from: '573000000001', text: 'busco trabajo en aseo', messageId: 'wamid.PT1', today: '2026-12-10' });
@@ -202,4 +203,43 @@ test('CASO-0744 v2 paridad: chat y nota de voz mandan pide_trabajo con su canal;
   assert.ok(ua.acceptableUseSchema.required.includes('asks_us_for_job'));
   assert.ok(SYSTEM_PROMPT.includes('asks_us_for_job'));
   assert.equal(SYSTEM_PROMPT.includes(ua.PEDIR_TRABAJO_TEXTO), false, 'el texto fijo no está en el prompt: lo pone el PMS');
+});
+
+// Vuelta 3 (auditor 10-dic, R2): el detector solo no decide contra el modelo; el alojamiento gana en un mensaje mixto.
+const HUESPEDES = ['Necesito un apartamento tranquilo, quiero trabajar desde ahí, ¿tiene buen wifi?',
+  'Me gustaría trabajar remoto esos días, ¿hay escritorio?',
+  'Voy a Cúcuta porque estoy buscando trabajo allá, ¿cuánto vale el mes?',
+  'Mi esposo va a trabajar con ustedes en la obra de al lado? no, perdón: necesito apartamento para 2',
+  'Me piden la hoja de vida del apartamento, ¿tienen fotos y precio?',
+  'Vengo por trabajo a Cúcuta y busco apartamento por un mes', 'Trabajo en una clínica y necesito alojamiento cerca'];
+test('CASO-0744 v3: un huésped que dice «trabajar/trabajo» NO es aspirante (modelo dice no, dice sí en mensaje de alojamiento, o no hay modelo)', () => {
+  const no = { decision: 'permitido', category: 'ninguna', summary: null, asks_us_for_job: false };
+  for (const t of HUESPEDES) {
+    for (const raw of [no, { ...no, asks_us_for_job: true }, null]) {
+      const r = reconcileInterpretation(t, { acceptable_use: raw }, { today: '2026-12-10' });
+      assert.equal(r.pide_trabajo ?? null, null, `${t} / ${JSON.stringify(raw)}`);
+      assert.equal(publicInterpretation(r).pide_trabajo, undefined, t);
+      const v = projectToLegacyInterpretation({ ...V2_BASE, acceptable_use: raw }, { texto: t });
+      assert.equal('pide_trabajo' in v, false, t);
+    }
+  }
+  // «quiero / me gustaría trabajar» sin «con ustedes» no cuenta aunque no haya modelo.
+  assert.equal(ua.esPedirTrabajo('Quiero trabajar'), false);
+  assert.equal(ua.esPedirTrabajo('Me gustaría trabajar con ustedes'), true);
+});
+test('CASO-0744 v3: mensaje mixto, gana el alojamiento y no viaja pide_trabajo', () => {
+  const t = '¿Tienen vacantes? También quiero saber cuánto vale un apartamento por 15 días';
+  for (const raw of [{ decision: 'permitido', category: 'ninguna', summary: null, asks_us_for_job: true }, null,
+    { decision: 'restringido', category: 'empleo', summary: 'Pide trabajo', asks_us_for_job: false }]) {
+    const r = reconcileInterpretation(t, { acceptable_use: raw }, { today: '2026-12-10' });
+    assert.equal(r.pide_trabajo ?? null, null);
+    assert.equal(r.acceptable_use ?? null, null);
+  }
+});
+test('CASO-0744 v3: con el modelo diciendo no, el detector no inventa aspirante', () => {
+  const no = { decision: 'permitido', category: 'ninguna', summary: null, asks_us_for_job: false };
+  for (const t of PIDEN_TRABAJO) {
+    const r = reconcileInterpretation(t, { acceptable_use: no }, { today: '2026-12-10' });
+    assert.equal(r.pide_trabajo ?? null, null, t);
+  }
 });
