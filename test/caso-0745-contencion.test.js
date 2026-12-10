@@ -59,6 +59,7 @@ test('CASO-0745 (1) bloque ya enviado: el paquete validado no exige cifra ni hec
   const mal = esc(() => ({ valid: false, failure_reasons: ['x'] }));
   const f = await corre(mal, PAQ(), '¿Tienen parqueadero?', CON_BLOQUE);
   assert.equal(f.text, ar.REMITE_0745);
+  assert.equal(f.text, '¿Te busco otras fechas u otro apartamento?');
   assert.doesNotMatch(f.text, /referencia|lista de espera|\$/i);
 });
 
@@ -84,7 +85,7 @@ test('CASO-0745 (2) «no gracias» tras el bloque: despedida, sin tarifa ni list
 });
 
 test('CASO-0745 (3) «¿cuánto era?» o «me repites el valor»: la cifra y los hechos siguen obligatorios', async () => {
-  for (const t of ['¿Cuánto era?', 'me repites el valor', 'cual es la tarifa']) {
+  for (const t of ['¿Cuánto era?', 'me repites el valor', '¿cuál es la tarifa?', 'me recuerdas el valor']) {
     const ok = esc(() => ({ valid: true, failure_reasons: [] }));
     await corre(ok, PAQ(), t, CON_BLOQUE);
     const v = ok.validados[0].packet;
@@ -104,4 +105,19 @@ test('CASO-0745 (4) primera vez (sin bloque en 24 h) o bloque de hace más de un
   }
   const otra = { ...PAQ(), action: 'PROPUESTA PRESENTADA' };
   assert.equal(ar.paqueteSinReferenciaYaDada(otra, { guestText: 'no gracias', transcript: CON_BLOQUE }), otra);
+});
+
+test('CASO-0745 (3b) rechazos reales del lead 524 y cierres relajan; «¿cuánto era?» no', () => {
+  for (const t of ['No, no muchas gracias', 'no muchas gracias', 'bueno gracias', 'Bueno, gracias', 'gracias, por ahora no', 'vale, gracias']) {
+    const p = PAQ();
+    const r = ar.paqueteSinReferenciaYaDada(p, { guestText: t, transcript: CON_BLOQUE });
+    assert.notEqual(r, p, t);
+    assert.equal(r.deterministic_text, ar.DESPEDIDA_0745, t);
+  }
+  const p2 = PAQ();
+  assert.notEqual(ar.paqueteSinReferenciaYaDada(p2, { guestText: 'la tarifa me parece alta', transcript: CON_BLOQUE }), p2);
+  for (const t of ['¿cuánto era?', 'cuanto era', 'me repites el valor', 'me recuerdas la tarifa', 'la tarifa?']) {
+    const p = PAQ();
+    assert.equal(ar.paqueteSinReferenciaYaDada(p, { guestText: t, transcript: CON_BLOQUE }), p, t);
+  }
 });
