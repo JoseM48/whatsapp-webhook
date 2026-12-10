@@ -30,7 +30,10 @@ test('reproducción completa: la referencia sale una vez y los turnos 2, 3 y 4 n
   const t3 = sinTextosFijosRepetidos(T3, enviados, { mensajeHuesped: 'Estoy buscando algo más económico. Máximo 1800000' }).texto;
   enviados.push(t3);
   const t4 = sinTextosFijosRepetidos(T4, enviados, { mensajeHuesped: 'Bueno gracias' }).texto;
-  for (const t of [t2, t3, t4]) { sinReferencia(t); sinEspera(t); assert.ok(t.trim().length > 0); }
+  for (const t of [t2, t4]) { sinReferencia(t); sinEspera(t); assert.ok(t.trim().length > 0); }
+  // Vuelta 4 (cambio intencional): de t3 se quita la cifra repetida y la oferta de la lista; el aviso sin cifra («no es una
+  // cotización reservable…») se queda, porque ya solo se quita una cifra repetida o una oferta repetida.
+  assert.doesNotMatch(t3, /\$3\.536\.000/); sinEspera(t3); assert.ok(t3.trim().length > 0);
   assert.match(t3, /econ[oó]mic/i, 'lo útil del turno (entendió que busca algo más económico) se conserva');
   assert.notEqual(t2, t4, 'la línea de cierre tampoco se repite igual');
 });
