@@ -28,7 +28,7 @@ const sha = (t) => crypto.createHash('sha256').update(typeof t === 'string' ? t 
 // esquema v2 cambian a propósito (salida fijada por el huésped).
 const HUELLAS_MIU = {
   writer: '0943d32bfeb46a7c576569ec794a3206458f519ddfe61913b6573f351c540031',
-  comprension: 'dd57575f58e0f8d74f44caab8e6dcb82fcc1c073720c39dec2cf70d0224906ed',
+  comprension: '6a52ca6b06a7f9cbdd9a17478c060b487a7b834cd9ba6cfb167f961ce5580242',
   interpretacion: '0281a52deb05c59ac616eaa281dc1e20adbb80315dfbfdcbce9557d1497320e7',
   redaccion: '7866fa7da6b519b5a98a968d91967c8f6d7158deb4fa9e782a60e3a467b0e1e2',
   reescritura_es: '3843a22dd179b749fae15097c8b0904482031766163d5843fced9c92eb998007',
