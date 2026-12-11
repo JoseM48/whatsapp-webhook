@@ -52,10 +52,10 @@ async function validadorDelPms() {
 
 function proveedorReal() {
   if (process.env.EXAMEN_ENV_FILE) require('dotenv').config({ path: process.env.EXAMEN_ENV_FILE, quiet: true });
-  const { OpenAiProvider } = require('../lib/pilot/llm/provider');
+  const { OpenAiProvider, conversationalEffort } = require('../lib/pilot/llm/provider');
   if (!process.env.OPENAI_API_KEY) throw new Error('falta OPENAI_API_KEY (o EXAMEN_ENV_FILE)');
   const axios = require('axios');
-  return new OpenAiProvider({ apiKey: process.env.OPENAI_API_KEY, http: axios,
+  return new OpenAiProvider({ apiKey: process.env.OPENAI_API_KEY, http: axios, effort: conversationalEffort(process.env),
     model: process.env.EXAMEN_MODELO || process.env.NEW_LLM_CONVERSATIONAL_MODEL || 'gpt-5.6-luna' });
 }
 

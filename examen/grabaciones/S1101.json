@@ -1,19 +1,19 @@
 {
- "ff213cdafa4318fd47379c09": {
+ "2828f16e8f886ce49be6d4b9": {
   "output": {
-   "reply": "Sí, emitimos factura electrónica a nombre de tu empresa. Los datos de facturación los pedimos al reservar; todavía no hay dinero real de por medio, por ahora no se cobra nada.\n\nEsta es una de las opciones que tenemos para tus fechas: el LF-210 es un estudio privado con balcón, cama queen, cocina equipada y espacio de trabajo.\n\n[[PRECIOS]]\n\nSi te gusta, me dices y avanzamos con esta opción.",
+   "reply": "Sí, emitimos factura electrónica a nombre de tu empresa. Los datos de facturación los solicitamos al momento de reservar; por ahora no se cobra nada.\n\nEsta es una de las opciones que tenemos para tus fechas del 19 de noviembre de 2026 al 19 de enero de 2027: el LF-210 es un estudio privado con balcón, cama queen y espacio de trabajo.\n\n[[PRECIOS]]\n\nSi te gusta, me dices y avanzamos con esta opción.",
    "presented_codes": [
     "LF-210"
    ],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13843,
-   "output_tokens": 281
+   "input_tokens": 15462,
+   "output_tokens": 279
   },
   "model": "gpt-5.6-luna"
  },
- "v:1305308262f4d1dc3f17bfa6": {
+ "v:bef18d253d1a732fa8474772": {
   "valid": true,
   "failure_reasons": []
  }

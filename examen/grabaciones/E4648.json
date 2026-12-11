@@ -1,35 +1,36 @@
 {
- "2ad70c4738ac457f30ca21fe": {
+ "50482b2cf03dcbb4abec7767": {
   "output": {
-   "reply": "Claro, tienes razón: noviembre ya lo habíamos descartado. No hay ninguna reserva ni pago que cancelar; queda vigente únicamente lo de enero que habíamos conversado.",
+   "reply": "Claro, entendido: noviembre queda descartado. No había ninguna reserva ni pago asociado, así que no hay nada que cancelar. Para enero, cuando quieras, me confirmas si deseas continuar con el LF-404 pre-confirmado.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13315,
-   "output_tokens": 170
+   "input_tokens": 15066,
+   "output_tokens": 156
   },
   "model": "gpt-5.6-luna"
  },
- "v:00e8744b86458d24c005b3d2": {
+ "v:0223b653b010afb96d5affbb": {
   "valid": false,
   "failure_reasons": [
+   "apartment_not_authorized:LF-404",
    "denies_reservation"
   ]
  },
- "7b320d9046362a7d2415bac6": {
+ "86d6ce99b70d1d4c7c091e5c": {
   "output": {
-   "reply": "Entendido, para noviembre ya no lo necesitas. No hay ninguna reserva ni pago que cancelar. Si más adelante quieres revisar otra fecha, aquí estoy.",
+   "reply": "Tienes toda la razón, noviembre ya no lo necesitas. No hay ninguna reserva ni pago que cancelar. Si más adelante quieres revisar las opciones para otra fecha, aquí estoy para ayudarte.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13419,
-   "output_tokens": 148
+   "input_tokens": 15180,
+   "output_tokens": 58
   },
   "model": "gpt-5.6-luna"
  },
- "v:0af69c9e70a4043a830fd49f": {
+ "v:7040660e3931291f62e162cb": {
   "valid": false,
   "failure_reasons": [
    "denies_reservation"

@@ -1,36 +1,36 @@
 {
- "f093ee1dd32681a80ca344c1": {
+ "060823b7cba2b3e804471ad5": {
   "output": {
-   "reply": "Perfecto, sería para una persona, de enero a junio. ¿Qué día de enero llegarías y qué día de junio saldrías?",
+   "reply": "Perfecto, sería para una persona. Para cotizarte bien, ¿qué día de enero llegarías y qué día de junio sería tu salida?",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 12848,
-   "output_tokens": 142
+   "input_tokens": 14467,
+   "output_tokens": 52
   },
   "model": "gpt-5.6-luna"
  },
- "v:a40eb37542877c9b4ea2abb9": {
+ "v:86a95ca5beae4d268ccaa486": {
   "valid": false,
   "failure_reasons": [
    "date_missing:check_in",
    "required_fact_missing:data_confirmation"
   ]
  },
- "8bfc4a2e3fd7754064751b8b": {
+ "7dee9de2d12bdf0e9f56ff47": {
   "output": {
-   "reply": "Perfecto, sería para una persona. Antes de cotizar necesito confirmar las fechas: ¿qué día de enero de 2027 llegarías y qué día de junio saldrías?",
+   "reply": "Perfecto, sería para una persona. Para poder cotizarte necesito confirmar las fechas exactas: ¿qué día de enero llegarías y qué día de junio te retirarías?",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 12960,
-   "output_tokens": 184
+   "input_tokens": 14579,
+   "output_tokens": 58
   },
   "model": "gpt-5.6-luna"
  },
- "v:6f2f6d0119433cf6d07633e8": {
+ "v:03d13a57fefbf2b5ef10503c": {
   "valid": false,
   "failure_reasons": [
    "date_missing:check_in"

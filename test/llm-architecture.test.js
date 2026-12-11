@@ -10,7 +10,7 @@ const { projectToLegacyInterpretation } = require('../lib/pilot/llm/interpretati
 const { evaluateConfirmationNeed, resolveConfirmation, actionIsBlocked, STATUS }
   = require('../lib/pilot/llm/semantic-confirmation.js');
 const { AnthropicProvider, OpenAiProvider, LlmError, stripUnsupported,
-  ANTHROPIC_UNSUPPORTED_SCHEMA_KEYS } = require('../lib/pilot/llm/provider.js');
+  ANTHROPIC_UNSUPPORTED_SCHEMA_KEYS, conversationalEffort } = require('../lib/pilot/llm/provider.js');
 const { createFakePms } = require('../harness/fake-pms.js');
 
 // --------------------------------------------------------------------------
@@ -338,6 +338,34 @@ test('OpenAI normaliza al MISMO contrato que Anthropic', async () => {
   assert.equal(r.output.intent, 'greeting');
   assert.equal(r.meta.provider, 'openai');
   assert.equal(r.usage.input_tokens, 7);
+});
+
+async function cuerpoEnviado(opciones, llamada = {}) {
+  let cuerpo = null;
+  const provider = new OpenAiProvider({ apiKey: 'test-key', ...opciones, http: {
+    post: async (_url, body) => { cuerpo = body; return { data: { output: [] } }; }
+  } });
+  await provider.structured({ system: 's', input: 'i', ...llamada });
+  return cuerpo;
+}
+
+test('Cami pide esfuerzo low por defecto y respeta NEW_LLM_CONVERSATIONAL_EFFORT', async () => {
+  assert.deepEqual((await cuerpoEnviado({ effort: conversationalEffort({}) })).reasoning, { effort: 'low' });
+  assert.deepEqual((await cuerpoEnviado({ effort: conversationalEffort({ NEW_LLM_CONVERSATIONAL_EFFORT: ' medium ' }) })).reasoning,
+    { effort: 'medium' });
+});
+
+test('sin esfuerzo fijado (gerente interno, reescritura) la peticion no lleva reasoning', async () => {
+  assert.equal('reasoning' in (await cuerpoEnviado({})), false);
+  assert.equal('reasoning' in (await cuerpoEnviado({ effort: 'low' }, { effort: null })), false);
+});
+
+test('index.js: el proveedor de Cami lleva el esfuerzo y el del gerente no', () => {
+  const index = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.js'), 'utf8');
+  const bloque = (nombre) => index.split(`const ${nombre} = new OpenAiProvider({`)[1].split('});')[0];
+  assert.match(bloque('conversationalProvider'), /effort: conversationalEffort\(process\.env\)/);
+  assert.doesNotMatch(bloque('managerProvider'), /effort/);
+  assert.match(index, /interpretManagerMessage\([\s\S]{0,200}?provider: managerProvider/);
 });
 
 test('el timeout es parte del contrato en ambos proveedores', async () => {

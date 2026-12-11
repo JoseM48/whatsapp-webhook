@@ -1,36 +1,36 @@
 {
- "e0233361b40a09a502f457c0": {
+ "35bd655e86ab0a777ef67781": {
   "output": {
-   "reply": "¿Te refieres a un presupuesto de $1.450.000 al mes? El monto que escribiste quedó incompleto como “1.450.00”. También necesito saber qué fecha de llegada tienes prevista y para cuántas personas sería.",
+   "reply": "Entendí que buscas un apartamento tipo estudio por 30 noches. ¿Te refieres a un presupuesto de $1.450.000 al mes? También necesito saber qué día llegarías y para cuántas personas sería.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13164,
-   "output_tokens": 278
+   "input_tokens": 14867,
+   "output_tokens": 238
   },
   "model": "gpt-5.6-luna"
  },
- "v:49634a632aa8db1bbf53f31d": {
+ "v:d8f2a2badfd7e4f5ba09a500": {
   "valid": false,
   "failure_reasons": [
    "unauthorized_number:$1.450.000",
    "unauthorized_digits:1.450.000"
   ]
  },
- "e121b4206181d8db1bfbe5f6": {
+ "f9c52234fcd0ff93846929f5": {
   "output": {
-   "reply": "No alcanzo a confirmar el presupuesto porque quedó incompleto. ¿Me lo escribes completo, junto con la fecha de llegada y para cuántas personas sería?",
+   "reply": "¿Te refieres al presupuesto que escribiste? No alcanzo a identificar bien el valor; ¿me lo puedes enviar nuevamente con el formato completo? También dime qué día llegarías y para cuántas personas sería.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13283,
-   "output_tokens": 342
+   "input_tokens": 14986,
+   "output_tokens": 387
   },
   "model": "gpt-5.6-luna"
  },
- "v:920db493ae661f1ab5dda3dc": {
+ "v:8e7774c79ab901695d956f97": {
   "valid": true,
   "failure_reasons": []
  }

@@ -1,17 +1,17 @@
 {
- "31ea8ba925664abd271d0940": {
+ "1c474f8ed8996aa15b731e55": {
   "output": {
-   "reply": "Perfecto, manejamos estadías largas desde 30 noches con tarifa mensual. ¿Qué fecha de llegada tienes prevista y por cuántos meses aproximadamente lo necesitarías?",
+   "reply": "Claro. Para una estadía larga, ¿qué día de qué mes te gustaría llegar? Y dime si tienes una fecha de salida prevista o cuántos meses necesitas.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 12894,
-   "output_tokens": 137
+   "input_tokens": 14580,
+   "output_tokens": 55
   },
   "model": "gpt-5.6-luna"
  },
- "v:4196bbb4d6017ed299a515d7": {
+ "v:c8c4c3bb308d65a0593d0f3e": {
   "valid": true,
   "failure_reasons": []
  }

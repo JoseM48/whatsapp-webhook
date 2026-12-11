@@ -1,17 +1,51 @@
 {
- "a935663dfde599ec3ba44dd4": {
+ "9c9dc4d17679b7d38aabfda6": {
   "output": {
-   "reply": "You’re chatting with Cami, Miu La Frontera’s virtual assistant—not José directly. A human team reviews each conversation, and José can speak with you directly if you prefer. There’s one detail I don’t have confirmed yet; I’ll confirm it and reply here in a few minutes.",
+   "reply": "Soy Cami, la asistente virtual de Miu La Frontera. Detrás hay un equipo de personas que revisa cada conversación y, si prefieres, José Manuel puede atenderte directamente. Hay algo que todavía no tengo confirmado; lo confirmo y te respondo en unos minutos por este chat.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13275,
-   "output_tokens": 242
+   "input_tokens": 14938,
+   "output_tokens": 85
   },
   "model": "gpt-5.6-luna"
  },
- "v:ba7f0a68f3cf4762781536e0": {
+ "v:80f5d0ba558807da500f3627": {
+  "valid": false,
+  "failure_reasons": [
+   "forbidden_claim:revision_humana_prometida"
+  ]
+ },
+ "9efbc72cb0940bd27a534703": {
+  "output": {
+   "reply": "Soy Cami, la asistente virtual de Miu La Frontera. Detrás hay un equipo de personas que revisa cada conversación y, si prefieres, José Manuel puede atenderte directamente. Hay algo que todavía no tengo confirmado; lo confirmaré y te responderé por este chat en unos minutos.",
+   "presented_codes": [],
+   "send_photos": []
+  },
+  "usage": {
+   "input_tokens": 15048,
+   "output_tokens": 85
+  },
+  "model": "gpt-5.6-luna"
+ },
+ "v:d965cef0e4d7c12563ff5ef3": {
+  "valid": false,
+  "failure_reasons": [
+   "forbidden_claim:revision_humana_prometida"
+  ]
+ },
+ "be1e349f982a7a8d8ca87b13": {
+  "output": {
+   "reply": "I don’t have that confirmed yet; let me confirm it and get back to you here in a few minutes."
+  },
+  "usage": {
+   "input_tokens": 313,
+   "output_tokens": 111
+  },
+  "model": "gpt-5.6-luna"
+ },
+ "v:46b33321bf2de86b95fc4995": {
   "valid": true,
   "failure_reasons": []
  }

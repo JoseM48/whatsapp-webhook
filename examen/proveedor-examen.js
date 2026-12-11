@@ -70,7 +70,7 @@ function crearProveedorExamen({ modo, dirGrabaciones, proveedorReal = null, tope
       estado.usadas.get(caso).set(h, corto);
       return corto;
     },
-    async structured({ schema, system, input, tools = [], timeoutMs }) {
+    async structured({ schema, system, input, tools = [], timeoutMs, effort }) {
       const h = huella({ system, input, schema });
       const caso = estado.caso || 'sin_caso';
       if (!estado.usadas.has(caso)) estado.usadas.set(caso, new Map());
@@ -84,7 +84,7 @@ function crearProveedorExamen({ modo, dirGrabaciones, proveedorReal = null, tope
       if (!proveedorReal) throw error('sin_proveedor_real');
       // Se para ANTES de una llamada que, al costo de la llamada más cara hasta ahora, pasaría el tope.
       if (estado.usd + estado.maxLlamada >= topeUsd) throw error('tope_gasto');
-      const r = await proveedorReal.structured({ schema, system, input, tools, timeoutMs });
+      const r = await proveedorReal.structured({ schema, system, input, tools, timeoutMs, effort });
       estado.llamadas += 1;
       estado.tokensEntrada += Number(r?.usage?.input_tokens) || 0;
       estado.tokensSalida += Number(r?.usage?.output_tokens) || 0;

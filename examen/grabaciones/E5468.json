@@ -1,17 +1,17 @@
 {
- "d0c0ae867959adcd4dbedd96": {
+ "e244ca81bdab759b36d4de72": {
   "output": {
-   "reply": "¡Hola! Soy Cami, la asistente virtual de José Manuel, anfitrión de Miu La Frontera con más de 2.000 reseñas y 9 años de experiencia. ¿En qué te puedo ayudar? ¿Buscas un lugar para quedarte o tienes un apartamento para rentar con nosotros?",
+   "reply": "¡Hola! Soy Cami, la asistente virtual de José Manuel, anfitrión de Miu La Frontera con más de 2.000 reseñas y 9 años de experiencia. ¿Qué fechas necesitas y para cuántas personas?",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 12678,
-   "output_tokens": 153
+   "input_tokens": 14297,
+   "output_tokens": 74
   },
   "model": "gpt-5.6-luna"
  },
- "v:7e828b1371e7196938c6ee35": {
+ "v:28f2982216d3a5b1a0eba81a": {
   "valid": true,
   "failure_reasons": []
  }

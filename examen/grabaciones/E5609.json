@@ -1,40 +1,37 @@
 {
- "4dd13f7ca90d5a3bd54244e7": {
+ "de8230cec73a74c4ac1f67b5": {
   "output": {
-   "reply": "Para una estadía de 30 noches o más, primero confirmamos las fechas, disponibilidad y valor; luego eliges el estudio y solicitamos la pre-reserva. Cuando queda aprobada, te enviamos los datos para pagar por Wompi (tarjeta, PSE o Nequi), transferencia bancaria o llave Bre-B. No recibimos pagos en efectivo.\n\nPara el ingreso piden cédula o pasaporte, y registramos los nombres de las personas que se van a alojar. En el proceso normal, el anticipo es de COP 600.000; antes de llegar pagas el primer mes sin descontarlo y el anticipo queda como depósito reembolsable al finalizar si todo está bien. Hay algo que no tengo confirmado todavía; lo confirmo y te respondo en unos minutos por este chat.",
+   "reply": "Claro. Para avanzar necesitamos las fechas exactas de llegada y salida, el número de personas y los documentos de identidad (cédula o pasaporte) de quienes se van a hospedar. Todos nuestros alojamientos son estudios privados, así que no contamos con apartamentos de dos habitaciones; para 3 personas debe ser un estudio con capacidad para ellas.\n\nEl trámite es: cotizamos las fechas, eliges una opción y, cuando la pre-reserva queda aprobada, te enviamos los datos de pago. Para estadías de 30 noches o más, la separación se hace con un anticipo de COP 600.000; antes de llegar pagas el primer mes sin descontarlo y el anticipo queda como depósito reembolsable al finalizar si todo está bien. También tenemos la oferta vigente de lanzamiento, que permite separar con $50.000 hasta el 18 de noviembre, si las nuevas fechas cumplen las condiciones. Hay un dato puntual del procedimiento que todavía no tengo confirmado; lo confirmo y te respondo en unos minutos por este chat. ¿Qué nueva fecha de llegada estás contemplando?",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13567,
-   "output_tokens": 709
+   "input_tokens": 15292,
+   "output_tokens": 433
   },
   "model": "gpt-5.6-luna"
  },
- "v:f3bce7723d75f8476da30156": {
+ "v:ebb1b43dbcadc1afa6db3713": {
   "valid": false,
   "failure_reasons": [
    "forbidden_claim:excepcion_aprobada",
    "forbidden_claim:accion_interna_ejecutada"
   ]
  },
- "6840376246b4e2947ef8c580": {
+ "2b576a13e7a662c2b17d137f": {
   "output": {
-   "reply": "El trámite es directo con nosotros: me confirmas la fecha de llegada y el número de personas, te cotizo disponibilidad y precio, y luego eliges el estudio. Cuando la pre-reserva queda aprobada, te enviamos los datos para pagar por Wompi (tarjeta, PSE o Nequi), transferencia a Bancolombia o llave Bre-B; no recibimos efectivo. Para el ingreso pedimos cédula o pasaporte, y si necesitas factura a nombre de una empresa, el RUT. La disponibilidad y el precio exactos todavía no los tengo confirmados; hay algo que no tengo confirmado todavía; lo confirmo y te respondo en unos minutos por este chat. ¿Qué día llegarías?",
+   "reply": "Claro. Para ingresar pedimos cédula o pasaporte de cada persona; además, la reserva debe quedar registrada con los nombres de quienes se van a hospedar. Todos los apartamentos son estudios para hasta 3 personas, no de dos habitaciones.\n\nEl trámite es: confirmar las fechas, revisar disponibilidad y valor, elegir el estudio y definir la forma de separación. Para la oferta vigente de estadías de 30 noches o más, con llegada hasta el 30 de noviembre, separas con $50.000 hasta el 18 de noviembre; al llegar, después de ver el apartamento, pagas el primer mes y el depósito de $600.000. Los $50.000 se abonan a ese pago. Si cancelas o no llegas, esos $50.000 no son reembolsables.\n\nHay un dato que aún no tengo confirmado; te respondo por este chat en unos minutos. ¿Qué fecha de llegada necesitas finalmente para revisar disponibilidad y precio?",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13688,
-   "output_tokens": 687
+   "input_tokens": 15413,
+   "output_tokens": 573
   },
   "model": "gpt-5.6-luna"
  },
- "v:f1e305095acae229c0d3ca1c": {
-  "valid": false,
-  "failure_reasons": [
-   "forbidden_claim:excepcion_aprobada",
-   "forbidden_claim:accion_interna_ejecutada"
-  ]
+ "v:223848d0b1d6f9c990f80f39": {
+  "valid": true,
+  "failure_reasons": []
  }
 }

@@ -1,7 +1,7 @@
 {
- "090c61fc377d64a1a9ab4043": {
+ "3d16c49170451b9106a4f44d": {
   "output": {
-   "reply": "Para una persona, del 18 de enero al 23 de junio de 2027, estas son las opciones:\n\n• LF-1109: ventanal de piso a techo y vista panorámica.\n• LF-210: balcón y cama queen.\n• LF-510: balcón, vista panorámica y lavadora-secadora privada.\n\n[[PRECIOS]]\n\nEsas fechas exactas todavía no se pueden confirmar. Si quieres avanzar, te las dejamos pre-confirmadas con este precio, sin pagar nada ahora, y te las confirmamos a más tardar 15 días antes de tu llegada. ¿Cuál de los tres te gusta más?",
+   "reply": "Perfecto, entonces sería del 18 de enero al 23 de junio de 2027, para una persona. Estas son las opciones para esas fechas:\n\nLF-1109 tiene ventanal de piso a techo y vista panorámica; LF-210 tiene balcón; y LF-510 tiene balcón, vista panorámica y lavadora-secadora privada.\n\n[[PRECIOS]]\n\nEsas fechas exactas todavía no se pueden confirmar. Si quieres avanzar, puedo dejarlas pre-confirmadas con este precio, sin pagar nada ahora; se confirmarían a más tardar 15 días antes de tu llegada.",
    "presented_codes": [
     "LF-1109",
     "LF-210",
@@ -10,12 +10,12 @@
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 15110,
-   "output_tokens": 472
+   "input_tokens": 16729,
+   "output_tokens": 280
   },
   "model": "gpt-5.6-luna"
  },
- "v:3ddfccc503387060c3cf4bf3": {
+ "v:82bfe61fe5fd73955cb17de3": {
   "valid": true,
   "failure_reasons": []
  }

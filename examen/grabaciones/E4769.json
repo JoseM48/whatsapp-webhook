@@ -1,17 +1,17 @@
 {
- "fdcb6289c49e979c3841b718": {
+ "8afe28d3e211806a0a62e70f": {
   "output": {
-   "reply": "Perfecto, entonces eres propietario y buscas apoyo para alquilar tu casa-finca. Con Miu conservas tu propiedad y tu cuenta; el huésped te paga directamente y cobramos el 12 % solo después del check-in, sin mensualidades ni permanencia. El diagnóstico es gratis. ¿Quieres que te cuente cómo trabajamos y qué necesitamos para revisarla?",
+   "reply": "Perfecto, entonces eres propietaria de la casa-finca y la alquilas. Podemos ayudarte a rentarla por meses: conservas tu apartamento y tu cuenta, el huésped te paga directamente y Miu cobra el 12 % solo después del check-in, sin mensualidades ni permanencia. El diagnóstico es gratis. ¿Quieres que revisemos cómo trabajarla contigo?",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 12721,
-   "output_tokens": 175
+   "input_tokens": 14340,
+   "output_tokens": 167
   },
   "model": "gpt-5.6-luna"
  },
- "v:26ecec77d7b3759c3c640e3d": {
+ "v:bbb98c5e78fa9e20634dc78c": {
   "valid": true,
   "failure_reasons": []
  }

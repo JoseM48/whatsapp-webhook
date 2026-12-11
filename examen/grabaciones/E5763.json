@@ -1,17 +1,17 @@
 {
- "e321e80780439b4fb7c94398": {
+ "eccc620e83e80f0764f5ce05": {
   "output": {
-   "reply": "No, no es solo el pago del mes. Para una estadía de 30 noches o más, al aceptar no pagas nada: la reserva queda preconfirmada. Luego, 21 días antes de llegar, pagas $300.000 por Wompi, que se descuentan del primer mes; antes de ingresar pagas el primer mes y un depósito reembolsable de $600.000 (COP 600.000), que se devuelve al hacer check-out si todo está bien.",
+   "reply": "No exactamente. Para estadías de 30 noches o más, la reserva queda pre-confirmada sin pagar al aceptarla. 21 días antes de llegar pagas $300.000 por Wompi; ese valor se descuenta del primer mes. Antes de ingresar pagas el primer mes y un depósito reembolsable de $600.000, que se devuelve al hacer check-out si todo está bien.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13257,
-   "output_tokens": 284
+   "input_tokens": 14946,
+   "output_tokens": 194
   },
   "model": "gpt-5.6-luna"
  },
- "v:c0513f2124106b8656ff07af": {
+ "v:4c48272aa3dbbe3288670170": {
   "valid": true,
   "failure_reasons": []
  }

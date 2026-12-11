@@ -1,13 +1,13 @@
 {
- "ad0d5378016f2056f899dcd0": {
+ "651099de9af8683bd6aa39e6": {
   "output": {
    "reply": "¡Perfecto! ¿Qué fechas necesitas y para cuántas personas sería?",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 12319,
-   "output_tokens": 71
+   "input_tokens": 13975,
+   "output_tokens": 38
   },
   "model": "gpt-5.6-luna"
  },

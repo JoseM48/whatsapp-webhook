@@ -1,17 +1,17 @@
 {
- "e57d85fae643ab467ae8c0a3": {
+ "88f9b51c93aa81504b97b0f6": {
   "output": {
-   "reply": "Para una estadía de 360 noches, del 20 de enero de 2027 al 15 de enero de 2028, la tarifa de referencia de hoy es $3.100.000 al mes. No es una cotización reservable: los precios se revisan cada cierto tiempo y la tarifa final se confirma más cerca de la llegada.\n\nGuarda este número: siempre te podemos cotizar y estamos sumando más apartamentos. ¿Quieres que te anote en la lista de espera? No pagas nada ni adquieres ningún compromiso; cuando se abran esas fechas te escribimos primero con la tarifa vigente y el apartamento.",
+   "reply": "Para una llegada el 20 de enero de 2027 y una estadía de 360 noches, hasta el 15 de enero de 2028, la tarifa de referencia de hoy es de $3.100.000 al mes. No es una cotización reservable: los precios se actualizan periódicamente y el valor final se confirma más cerca de la llegada.\n\nSi quieres, te anoto en lista de espera sin pago ni compromiso; cuando se abran esas fechas te escribimos primero con la tarifa vigente y el apartamento. Guarda este número: siempre podemos cotizarte y estamos sumando más apartamentos. ¿Te anoto en la lista de espera?",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13470,
-   "output_tokens": 431
+   "input_tokens": 15192,
+   "output_tokens": 258
   },
   "model": "gpt-5.6-luna"
  },
- "v:3179765160510c1ed38b1e4e": {
+ "v:09514f5922b5855c6bd8c850": {
   "valid": true,
   "failure_reasons": []
  }

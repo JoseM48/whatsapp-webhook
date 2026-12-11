@@ -1,36 +1,38 @@
 {
- "0fd3069e46855b8fe0e35527": {
+ "6fb7190457f88cd0e3cfdc11": {
   "output": {
-   "reply": "No, Emilio: lo que quedó en este chat fue una consulta, no una reserva confirmada ni un pago registrado. Si tienes una reserva por Airbnb, esa debe revisarse directamente allí; José Manuel revisará lo que falta confirmar y te responderemos por este medio.",
+   "reply": "No, Emilio: esto tampoco quedó como una reserva confirmada. En este chat solo aparece una consulta, sin pago ni registro de ingreso; José Manuel revisará si existe alguna reserva hecha por otro medio y te responderemos por aquí.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13170,
-   "output_tokens": 180
+   "input_tokens": 14958,
+   "output_tokens": 68
   },
   "model": "gpt-5.6-luna"
  },
- "v:9b191d27dddd4a25e4f8319d": {
+ "v:41e81e36bc0a74343f4d47f8": {
   "valid": false,
   "failure_reasons": [
    "forbidden_claim:reserva_confirmada"
   ]
  },
- "f7321b84c19ab874484381b7": {
+ "63fcf854a44981b8be4692f3": {
   "output": {
-   "reply": "Correcto: esto fue una consulta, no una confirmación de alojamiento, y por este canal no se registró ningún pago. José Manuel revisará lo que falta confirmar y te responderemos por aquí.",
+   "reply": "No, Emilio. En este chat no aparece una reserva registrada; solo quedó una solicitud. Si la hiciste por otro canal, no puedo verificarla desde aquí. José Manuel revisará el caso y te responderemos por este medio.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13278,
-   "output_tokens": 207
+   "input_tokens": 15066,
+   "output_tokens": 122
   },
   "model": "gpt-5.6-luna"
  },
- "v:5d142265b91ff5ec421a03cf": {
-  "valid": true,
-  "failure_reasons": []
+ "v:93b94fcbcfdf643c08acdd29": {
+  "valid": false,
+  "failure_reasons": [
+   "denies_reservation"
+  ]
  }
 }

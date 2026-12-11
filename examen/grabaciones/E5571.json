@@ -1,17 +1,17 @@
 {
- "e98deafb08bab2d8ad22e433": {
+ "c2211292ddb21108a3757211": {
   "output": {
-   "reply": "Estamos en Mío Edificio La Frontera, Cra 41 AA # 18 B Sur 3, El Poblado, Medellín, cerca del Mall La Frontera y del Mall São Paulo. Puedes verlo en el mapa: https://maps.google.com/?q=6.183848,-75.577255. Si quieres, también podemos agendar una visita previa.",
+   "reply": "Estamos en El Poblado, Medellín, cerca del Mall La Frontera y del Mall São Paulo. La dirección exacta es Mío Edificio La Frontera, Cra 41 AA # 18 B Sur 3. Te comparto la ubicación en el mapa: https://maps.google.com/?q=6.183848,-75.577255",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13302,
-   "output_tokens": 164
+   "input_tokens": 14982,
+   "output_tokens": 97
   },
   "model": "gpt-5.6-luna"
  },
- "v:3f98f73b3945cce5316029dd": {
+ "v:c7312eb7602d6567c1e44ba4": {
   "valid": true,
   "failure_reasons": []
  }

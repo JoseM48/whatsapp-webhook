@@ -1,17 +1,17 @@
 {
- "5515ccd22dd7b96aac605020": {
+ "844b1a769ffe3657a25cad53": {
   "output": {
-   "reply": "Sí, entiendo: pagarías $3.100.000 al mes, mes a mes; no pagarías los 360 días de una sola vez. Ese es el valor mensual de referencia de hoy.",
+   "reply": "Sí, hablando de pagar mes a mes: pagarías $3.100.000 cada mes como tarifa de referencia actual para tu estadía. No tendrías que pagar todo el año por adelantado; el valor final se define más cerca de enero.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13748,
-   "output_tokens": 257
+   "input_tokens": 15522,
+   "output_tokens": 73
   },
   "model": "gpt-5.6-luna"
  },
- "v:4b83eb1625c8276a4c183825": {
+ "v:53382170481c409d3113607a": {
   "valid": true,
   "failure_reasons": []
  }

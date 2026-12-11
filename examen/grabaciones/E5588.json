@@ -1,39 +1,18 @@
 {
- "2849efb5f43854c8a9bda724": {
+ "586c4f4856352df64db86d98": {
   "output": {
-   "reply": "¿De qué mes sería la llegada?",
+   "reply": "¿Te refieres al 30 de noviembre de 2026? Necesito confirmar el día exacto de llegada antes de cotizar los 6 meses.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13087,
-   "output_tokens": 122
+   "input_tokens": 14929,
+   "output_tokens": 53
   },
   "model": "gpt-5.6-luna"
  },
- "v:798b92d4606878b646307e6a": {
-  "valid": false,
-  "failure_reasons": [
-   "date_missing:check_in",
-   "required_fact_missing:data_confirmation"
-  ]
- },
- "72c07ed636312ced174a85d0": {
-  "output": {
-   "reply": "Entiendo, sería a fin de mes. Para confirmar el dato y cotizar los 6 meses, ¿qué día exacto y de qué mes sería la llegada?",
-   "presented_codes": [],
-   "send_photos": []
-  },
-  "usage": {
-   "input_tokens": 13199,
-   "output_tokens": 269
-  },
-  "model": "gpt-5.6-luna"
- },
- "v:446b44afae09218890e18935": {
-  "valid": false,
-  "failure_reasons": [
-   "date_missing:check_in"
-  ]
+ "v:6cc899f4543f085c05ff7e3e": {
+  "valid": true,
+  "failure_reasons": []
  }
 }

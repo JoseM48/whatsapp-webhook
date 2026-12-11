@@ -1,17 +1,17 @@
 {
- "41ba151bd45c0ab8843a5c66": {
+ "c11ce558e190ca73605a2a75": {
   "output": {
-   "reply": "Perfecto, sería para una persona. ¿Qué fecha de llegada tienes prevista y por cuántas noches necesitas el apartamento?",
+   "reply": "Perfecto, sería para una persona. ¿Qué fecha de llegada tienes prevista y por cuántas noches te quedarías?",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 12779,
-   "output_tokens": 70
+   "input_tokens": 14455,
+   "output_tokens": 47
   },
   "model": "gpt-5.6-luna"
  },
- "v:b6c90cf62d81ca1e54916c7d": {
+ "v:e4a8ce64713af75ef2e72af1": {
   "valid": true,
   "failure_reasons": []
  }

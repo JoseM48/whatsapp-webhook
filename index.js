@@ -49,7 +49,7 @@ const { createM0ClosedPilotDispatcher } = require('./lib/pilot/m0-closed-pilot')
 const { documentMessagePayload } = require('./lib/pilot/guest-documents');
 const { createM0CommercialResponder } = require('./lib/pilot/m0-commercial-responder');
 const { createInterpretationRouter } = require('./lib/pilot/llm/interpretation-router');
-const { OpenAiProvider } = require('./lib/pilot/llm/provider');
+const { OpenAiProvider, conversationalEffort } = require('./lib/pilot/llm/provider');
 const { readGateConfig } = require('./lib/pilot/llm/route-gate');
 const { interpretManagerMessage, commandForAction, offerAvailableActions,
   isLiteralCommand } = require('./lib/pilot/llm/manager-intent');
@@ -812,6 +812,14 @@ const pilotOrchestrator = new PilotOrchestrator({
 const conversationalProvider = new OpenAiProvider({
   apiKey: process.env.OPENAI_API_KEY,
   model: process.env.NEW_LLM_CONVERSATIONAL_MODEL || 'gpt-5.6-luna',
+  effort: conversationalEffort(process.env),
+  http: axios
+});
+
+// Gerente interno (D1.2): mismo modelo, sin esfuerzo fijado (no entró en el examen).
+const managerProvider = new OpenAiProvider({
+  apiKey: process.env.OPENAI_API_KEY,
+  model: conversationalProvider.model,
   http: axios
 });
 
@@ -911,6 +919,7 @@ console.log('LLM ROUTE >', {
   enabled: newRouteGate.enabled,
   allowlist_size: newRouteGate.phones.length,
   model: process.env.NEW_LLM_CONVERSATIONAL_MODEL || 'gpt-5.6-luna',
+  effort: conversationalProvider.effort,
   openai_key: process.env.OPENAI_API_KEY ? 'presente' : 'AUSENTE'
 });
 
@@ -2014,7 +2023,8 @@ app.post('/webhook', async (req, res) => {
                 continue;
               }
               const intent = await interpretManagerMessage({ text: raw, context: contexto.data },
-                { provider: conversationalProvider, timeoutMs: Number(process.env.NEW_LLM_CONVERSATIONAL_TIMEOUT_MS || 20000) });
+                // El examen del 11-dic no midió esta llamada: sigue sin esfuerzo fijado.
+                { provider: managerProvider, timeoutMs: Number(process.env.NEW_LLM_CONVERSATIONAL_TIMEOUT_MS || 20000) });
 
               console.info('[manager-route] turn', { kind: intent.kind,
                 action: intent.action?.id || null, rejected: intent.rejected_reason || null,

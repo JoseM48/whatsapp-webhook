@@ -1,17 +1,17 @@
 {
- "79169deb217f91c1fafbca99": {
+ "5ba7d41527d8ec596e66001c": {
   "output": {
-   "reply": "Perfecto, quedo pendiente de revisarlo con el equipo y te confirmo por aquí.",
+   "reply": "Perfecto. ¿Te interesa que te ayudemos a rentar tu casa-finca por meses, o quieres contarnos algo más sobre el servicio que buscas?",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 12921,
-   "output_tokens": 196
+   "input_tokens": 14664,
+   "output_tokens": 54
   },
   "model": "gpt-5.6-luna"
  },
- "v:9bb281face368c421166526c": {
+ "v:e7cce731b6a4d9a217d11275": {
   "valid": true,
   "failure_reasons": []
  }

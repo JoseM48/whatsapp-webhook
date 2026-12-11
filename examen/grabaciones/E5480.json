@@ -1,17 +1,37 @@
 {
- "cecfddd28a8426579a30fc34": {
+ "ffab9d1e9c6dc622df02055d": {
   "output": {
-   "reply": "Perfecto. La pre-reserva anterior del LF-1109 sigue en trámite; no se cambió nada. José Manuel la revisa y te escribimos por aquí.",
+   "reply": "Entendido, dejamos la pre-reserva del LF-1109 tal como está, del 15 de noviembre de 2026 al 15 de marzo de 2027. Sigue pendiente de validación del propietario y aún no se ha cobrado nada.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13338,
-   "output_tokens": 235
+   "input_tokens": 15032,
+   "output_tokens": 159
   },
   "model": "gpt-5.6-luna"
  },
- "v:a579adacc6ae43ef28be09a1": {
+ "v:c1ad29fd2500f179f2f496f7": {
+  "valid": false,
+  "failure_reasons": [
+   "unauthorized_date:15 de noviembre de 2026",
+   "unauthorized_date:15 de marzo de 2027",
+   "required_fact_missing:previous_kept"
+  ]
+ },
+ "075d102b054c8ffd25bd3cc5": {
+  "output": {
+   "reply": "Perfecto, mantenemos la pre-reserva anterior del LF-1109 tal como está; sigue en trámite y no se cambió nada. José Manuel debe validarla y te escribimos por aquí.",
+   "presented_codes": [],
+   "send_photos": []
+  },
+  "usage": {
+   "input_tokens": 15163,
+   "output_tokens": 146
+  },
+  "model": "gpt-5.6-luna"
+ },
+ "v:eb96975db70a1308e6bf91ac": {
   "valid": true,
   "failure_reasons": []
  }

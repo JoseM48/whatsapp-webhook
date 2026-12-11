@@ -1,17 +1,17 @@
 {
- "158f7af9a64a81ea52b3fb05": {
+ "63e88af87e8ec25fb42dc7ea": {
   "output": {
-   "reply": "Claro, Juan. El equipo te confirma por este chat el enlace y los datos para hacer el pago.",
+   "reply": "Claro, Juan. El equipo te confirma por este chat el enlace y los datos exactos para hacer el pago de tu estadía.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13533,
-   "output_tokens": 197
+   "input_tokens": 15243,
+   "output_tokens": 153
   },
   "model": "gpt-5.6-luna"
  },
- "v:9fb8d123c5bb911c0d5ba469": {
+ "v:8d6bfb0cb157a9e3a9944aeb": {
   "valid": true,
   "failure_reasons": []
  }

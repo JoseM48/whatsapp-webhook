@@ -1,17 +1,17 @@
 {
- "051b380fe85d3ce7ee60e3c8": {
+ "5a89d15bc1e15d713861e2ad": {
   "output": {
-   "reply": "Unfortunately, no. Small and medium-sized dogs are accepted only for stays of 30 nights or more, so a 15-day stay wouldn’t qualify—even if the dog is there for only part of it. For a stay of 30 nights or more, there is an additional charge of $100.000 COP per month.",
+   "reply": "Unfortunately, no. Our pet policy requires a stay of at least 30 nights, so a dog cannot stay during a 15-day reservation—even if he would only be there for 9 days.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13103,
-   "output_tokens": 190
+   "input_tokens": 14767,
+   "output_tokens": 128
   },
   "model": "gpt-5.6-luna"
  },
- "v:f24ce54debd9b1a3f449c5cf": {
+ "v:3b0a16de6a1a4086d4deeb26": {
   "valid": true,
   "failure_reasons": []
  }

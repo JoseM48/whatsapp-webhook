@@ -1,17 +1,17 @@
 {
- "03a9fe049f45249354532a40": {
+ "a6661c0359d2240edadfe666": {
   "output": {
-   "reply": "Para ingresar necesitas presentar tu cédula o pasaporte. El check-in es desde las 3:00 p. m. ¿Qué día llegarías y para cuántas personas sería?",
+   "reply": "Para ingresar necesitas presentar tu cédula o pasaporte. El check-in es desde las 3:00 p. m.; si necesitas factura a nombre de una empresa, también requerimos el RUT.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13072,
-   "output_tokens": 241
+   "input_tokens": 14761,
+   "output_tokens": 63
   },
   "model": "gpt-5.6-luna"
  },
- "v:2a9fd4af0103878642bfae74": {
+ "v:18de67bd65717238a65c354d": {
   "valid": true,
   "failure_reasons": []
  }

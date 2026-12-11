@@ -1,17 +1,33 @@
 {
- "0c43d9b1f4dca2c95901cc5c": {
+ "a9175957a4f97377f7a5421b": {
   "output": {
-   "reply": "Me refiero a que José Manuel revisará personalmente tu solicitud del 11 al 15 de enero de 2027 y te responderemos por aquí con el valor cuando la revise. Aún no tengo un día u hora exactos confirmados.",
+   "reply": "José Manuel revisará personalmente la solicitud del 11 al 15 de enero de 2027 para 3 adultos y 2 niños, y te responderemos por aquí cuando tengamos la revisión. No tengo un tiempo exacto confirmado.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13010,
-   "output_tokens": 241
+   "input_tokens": 14629,
+   "output_tokens": 132
   },
   "model": "gpt-5.6-luna"
  },
- "v:1d88284719b9cc96fc4cb444": {
+ "v:c9ddebfa4307b0f8995dd71e": {
+  "valid": true,
+  "failure_reasons": []
+ },
+ "62c6b18ff70af4040d072c3d": {
+  "output": {
+   "reply": "No tengo una hora exacta; José Manuel revisará personalmente tu solicitud del 11 al 15 de enero de 2027 y te responderemos por aquí.",
+   "presented_codes": [],
+   "send_photos": []
+  },
+  "usage": {
+   "input_tokens": 14783,
+   "output_tokens": 163
+  },
+  "model": "gpt-5.6-luna"
+ },
+ "v:3c29787c884407d5e598d7c6": {
   "valid": true,
   "failure_reasons": []
  }

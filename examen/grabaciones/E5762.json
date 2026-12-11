@@ -1,17 +1,35 @@
 {
- "db8f24ca1825f69bd9f31589": {
+ "739cf3a5832e33d9e9ea9336": {
   "output": {
-   "reply": "No hay problema, podemos trabajar con una duración aproximada. ¿En qué mes te gustaría llegar? Puedes responder, por ejemplo: “en diciembre, por unos 3 meses”. Si prefieres, una persona del equipo también puede orientarte por aquí.",
+   "reply": "No hay problema, podemos cotizar una estadía abierta. Para empezar solo necesito saber qué día te gustaría llegar; puedes responderme, por ejemplo, “el 1 de diciembre” o “a mediados de enero”. Si todavía no tienes definido el tiempo, una persona del equipo también puede orientarte por aquí.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 12964,
-   "output_tokens": 250
+   "input_tokens": 14650,
+   "output_tokens": 124
   },
   "model": "gpt-5.6-luna"
  },
- "v:06b56b604519bc988098f822": {
+ "v:1fe8c100f566cfaefc71f49b": {
+  "valid": false,
+  "failure_reasons": [
+   "unauthorized_date:1 de diciembre"
+  ]
+ },
+ "200d0fa567e2745fbaaa37bc": {
+  "output": {
+   "reply": "Entiendo, no hay problema: podemos revisar una estadía larga sin fecha de salida definida. Para empezar, dime solo qué día te gustaría llegar; si aún no lo tienes claro, puedes responderme con un rango aproximado, como “a finales de mes”. Si prefieres, también puedo pedirle a una persona del equipo que te escriba por aquí.",
+   "presented_codes": [],
+   "send_photos": []
+  },
+  "usage": {
+   "input_tokens": 14757,
+   "output_tokens": 183
+  },
+  "model": "gpt-5.6-luna"
+ },
+ "v:dfce7513d27b85a5cd9cc7d6": {
   "valid": true,
   "failure_reasons": []
  }

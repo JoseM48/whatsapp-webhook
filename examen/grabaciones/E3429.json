@@ -1,17 +1,17 @@
 {
- "cfce01d671787ae1f8ddae1e": {
+ "c475d8a31573e2f8732b9f52": {
   "output": {
-   "reply": "Sí, se pueden solicitar prórrogas para pasar de un mes a tres, sujetas a disponibilidad y a la cotización actualizada. En estadías de más de 30 noches, el resto se puede pagar mes a mes. Hay algo que no tengo confirmado todavía; lo confirmo y te respondo en unos minutos por este chat. Para cotizarte, ¿qué día llegarías y para cuántas personas sería?",
+   "reply": "Sí, se pueden revisar prórrogas, sujetas a disponibilidad y a la cotización actualizada. Puedes contemplar un mes inicialmente y luego extender, o cotizar de una vez los 3 meses; en estadías de más de 30 noches, el resto se puede pagar mes a mes. Hay algo que todavía no tengo confirmado; lo confirmo y te respondo en unos minutos por este chat. ¿Qué día llegarías y para cuántas personas?",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 12790,
-   "output_tokens": 294
+   "input_tokens": 14409,
+   "output_tokens": 289
   },
   "model": "gpt-5.6-luna"
  },
- "v:55fa3d7d255a8f01e3b51fb5": {
+ "v:ad1178edcb54214d1c197c9b": {
   "valid": true,
   "failure_reasons": []
  }

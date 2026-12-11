@@ -1,17 +1,17 @@
 {
- "781d968463764669e981f499": {
+ "fb47950c7a9f1ba5326b4049": {
   "output": {
-   "reply": "Entiendo, buscas la opción más económica. ¿Qué presupuesto mensual tienes en mente?",
+   "reply": "Entiendo. ¿Qué presupuesto mensual tenías pensado?",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13240,
-   "output_tokens": 125
+   "input_tokens": 14974,
+   "output_tokens": 33
   },
   "model": "gpt-5.6-luna"
  },
- "v:6a050dff12734b864e6941d7": {
+ "v:52977d2095ec013232a8fd94": {
   "valid": true,
   "failure_reasons": []
  }

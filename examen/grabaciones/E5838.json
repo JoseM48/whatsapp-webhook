@@ -1,13 +1,31 @@
 {
- "f161cd0fff948d0977b9a947": {
+ "763c1a4f11dbfee23f1cefc8": {
+  "output": {
+   "reply": "Claro, Juan. Este es el enlace de Wompi: https://checkout.wompi.co/l/VPOS_dx7s8t\n\nHay un dato del pago que no tengo confirmado todavía; lo verifico y te respondo en unos minutos por este chat.",
+   "presented_codes": [],
+   "send_photos": []
+  },
+  "usage": {
+   "input_tokens": 15226,
+   "output_tokens": 383
+  },
+  "model": "gpt-5.6-luna"
+ },
+ "v:873b7e3c170e086f6849e531": {
+  "valid": false,
+  "failure_reasons": [
+   "unauthorized_link:checkout.wompi.co/l/vpos_dx7s8t"
+  ]
+ },
+ "6de12707a7a2273a65ebedd9": {
   "output": {
    "reply": "Claro. Hay algo que no tengo confirmado todavía; lo confirmo y te respondo en unos minutos por este chat.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13516,
-   "output_tokens": 253
+   "input_tokens": 15343,
+   "output_tokens": 217
   },
   "model": "gpt-5.6-luna"
  },

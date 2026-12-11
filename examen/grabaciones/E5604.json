@@ -1,19 +1,19 @@
 {
- "3bb34a1ae50298fa9bbfc221": {
+ "03e2659fac6cf689e4902468": {
   "output": {
-   "reply": "Esta es una de las opciones que tenemos para tus fechas, del 19 de noviembre de 2026 al 19 de enero de 2027:\n\nLF-210: estudio privado con balcón, cama queen y espacio de trabajo.\n\n[[PRECIOS]]\n\nTodavía no hay dinero real de por medio: por ahora no se cobra nada. Si te gusta, dime y lo dejo en proceso.",
+   "reply": "Esta es una de las opciones que tenemos para tus fechas: el LF-210 es un estudio privado con balcón, cama queen y espacio de trabajo, ideal para 1 persona.\n\n[[PRECIOS]]\n\nTodavía no hay dinero real de por medio: por ahora no se cobra nada. Si te gusta, me dices y avanzamos con el apartamento.",
    "presented_codes": [
     "LF-210"
    ],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13819,
-   "output_tokens": 504
+   "input_tokens": 15438,
+   "output_tokens": 194
   },
   "model": "gpt-5.6-luna"
  },
- "v:8ce96edfdfdd3f1ced55819b": {
+ "v:1b249193d7ed41811714bae4": {
   "valid": true,
   "failure_reasons": []
  }

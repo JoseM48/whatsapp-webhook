@@ -1,17 +1,17 @@
 {
- "60ee20e3cb5b7d21f505bd9c": {
+ "d6e8972299be372eb5160265": {
   "output": {
-   "reply": "Recibimos el aviso de pago. Administración está verificando el comprobante; la reserva del LF-1109 todavía no está confirmada. Te avisamos cuando el pago esté conciliado.",
+   "reply": "Recibimos el aviso de pago. Administración está verificando el comprobante; la reserva del LF-1109 queda confirmada cuando el pago esté conciliado y te avisamos por aquí.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13714,
-   "output_tokens": 176
+   "input_tokens": 15542,
+   "output_tokens": 60
   },
   "model": "gpt-5.6-luna"
  },
- "v:d618e63d8dec37ee465cf202": {
+ "v:7b5ac847735018e7183f165d": {
   "valid": true,
   "failure_reasons": []
  }

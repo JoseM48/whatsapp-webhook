@@ -1,37 +1,35 @@
 {
- "87071264d4a8274b9a5ef75b": {
+ "e52e6846c48bffd70ae0fad9": {
   "output": {
-   "reply": "No alcanzo a identificar a cuál apartamento te refieres; las opciones que te mostré fueron el LF-210 y el LF-510. ¿Cuál de los dos te interesa? Y ¿qué fecha de llegada tienes prevista?",
+   "reply": "¿Te refieres a alguno de los estudios de las fotos? Dime cuál te interesa y qué día tienes previsto llegar para cotizarte los 6 meses.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13039,
-   "output_tokens": 259
+   "input_tokens": 14729,
+   "output_tokens": 54
   },
   "model": "gpt-5.6-luna"
  },
- "v:85fce1a2aab541488e3b8410": {
+ "v:268314b1080f665248591a7c": {
   "valid": false,
   "failure_reasons": [
-   "apartment_not_authorized:LF-210",
-   "apartment_not_authorized:LF-510",
    "required_fact_missing:reference_not_found"
   ]
  },
- "e4ac13b06c31928466f90dac": {
+ "ca87b8f0ff38d5f4a48185b4": {
   "output": {
-   "reply": "No logro identificar a qué apartamento te refieres con “este”. Ese apartamento no está entre las opciones listadas; dime cuál de los estudios de las fotos te interesa y qué día de llegada tendrías.",
+   "reply": "No alcanzo a identificar a cuál apartamento te refieres con “este”; ese apartamento no está entre las opciones listadas. Para cotizarte una opción necesito saber qué día de llegada tienes previsto para tus 6 meses.",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 13167,
-   "output_tokens": 346
+   "input_tokens": 14836,
+   "output_tokens": 66
   },
   "model": "gpt-5.6-luna"
  },
- "v:31abe626272a34a810af7480": {
+ "v:16a6e3df3273fbf4269763c4": {
   "valid": true,
   "failure_reasons": []
  }

@@ -1,17 +1,17 @@
 {
- "279079df94e53ffd530577d9": {
+ "45e90d19f7e6f376ecd3f199": {
   "output": {
-   "reply": "La visita se puede programar entre semana, idealmente de 11:00 a. m. a 3:00 p. m.; si necesitas otro horario, también se puede coordinar porque la recepción está disponible 24 horas. José Manuel gestiona la autorización entre 8:00 a. m. y 9:00 p. m. ¿Qué día y hora te quedarían bien?",
+   "reply": "Puedes visitarnos entre semana, idealmente entre las 11:00 a. m. y las 3:00 p. m.; si ese horario no te sirve, también podemos revisar otro. ¿Qué día y hora te quedarían mejor?",
    "presented_codes": [],
    "send_photos": []
   },
   "usage": {
-   "input_tokens": 14060,
-   "output_tokens": 183
+   "input_tokens": 15755,
+   "output_tokens": 122
   },
   "model": "gpt-5.6-luna"
  },
- "v:f802e8e781256247f0481f03": {
+ "v:5460386de56a58a114a6213c": {
   "valid": true,
   "failure_reasons": []
  }
