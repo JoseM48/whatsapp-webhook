@@ -220,7 +220,8 @@ test('3 sin contestar seguidas frenan (riesgo de revocación); contestar reinici
   reloj.avanzar(26 * 3600 * 1000);
   assert.equal((await ll.llamar({ clave: 'd', resumen: 'x' })).motivo, 'riesgo_revocacion');
   ws[2].emit('message', JSON.stringify({ event_id: 'e9', type: 'transport.answered' }));
-  assert.deepEqual(ws[2].enviados.map((m) => JSON.parse(m).type), ['response.create']);
+  // Con delegación «client» la Live API rechaza response.create: no se manda (prueba real del 11-dic).
+  assert.deepEqual(ws[2].enviados.map((m) => JSON.parse(m).type), []);
   assert.equal((await ll.llamar({ clave: 'd', resumen: 'x' })).ok, true);
 });
 

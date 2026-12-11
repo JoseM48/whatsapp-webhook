@@ -87,8 +87,9 @@ El prefijo evita reusar firmas de webhook -> PMS. Una firma repetida responde 40
 - La guía de OpenAI dice que la Live API soporta salida por SIP, pero otra versión de la
   misma página decía que no. Se confirma solo con la prueba real.
 - No está documentado si el modelo habla primero al contestar. Las instrucciones se lo
-  piden y, al contestar, se manda `response.create` por el canal lateral (patrón de las
-  entrantes; en la Live API no está documentado). Se valida en la prueba real.
+  piden. Prueba real del 11-dic 4:36 p. m.: la Live API RECHAZA `response.create` con delegación «client»
+  («requires a session with Responses delegation»); ya no se manda y se registran los eventos `response.*`
+  para ver si habló. Si no habla, la alternativa documentada es delegación «responses» (pide `responses.model`).
 - **Dominio del `From`:** el número tiene configurado el servidor SIP `sip.miolafrontera.co`.
   Meta puede exigir que el INVITE saliente venga de ese dominio; OpenAI pone su propio
   `From` y aquí no se controla. Si la prueba falla con 403/401 de Meta, es lo primero a revisar.
