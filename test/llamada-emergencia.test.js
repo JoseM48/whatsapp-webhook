@@ -231,6 +231,21 @@ test('3 sin contestar seguidas frenan (riesgo de revocación); contestar reinici
   assert.equal((await ll.llamar({ clave: 'd', resumen: 'x' })).ok, true);
 });
 
+test('un «contestó» repetido no manda otra orden ni reinicia el temporizador de habla (revisión de Codex)', async () => {
+  const ws = [];
+  class WsDoble extends EventEmitter { constructor() { super(); this.enviados = []; ws.push(this); } send(m) { this.enviados.push(m); } close() {} }
+  let programados = 0;
+  const ll = createLlamadaEmergencia({ env: envCompleto(), fetchImpl: fetchDoble(), WebSocketImpl: WsDoble, log: logDoble(),
+    setTimer: () => { programados += 1; return {}; }, clearTimer: () => {} });
+  await ll.llamar({ clave: 'dup', resumen: 'x' });
+  const antes = programados;
+  ws[0].emit('message', JSON.stringify({ type: 'transport.answered' }));
+  ws[0].emit('message', JSON.stringify({ type: 'transport.answered' }));
+  ws[0].emit('message', JSON.stringify({ event_id: 'otro', type: 'transport.answered' }));
+  assert.equal(ws[0].enviados.length, 1);
+  assert.equal(programados, antes + 1);
+});
+
 test('respuesta 2xx sin id de sesión es falla (no queda una llamada sin límite)', async () => {
   const ll = createLlamadaEmergencia({ env: envCompleto(), fetchImpl: fetchDoble({ json: {} }), log: logDoble(), ...sinTimers });
   assert.equal((await ll.llamar({ clave: 'k', resumen: 'x' })).motivo, 'respuesta_sin_sesion');
