@@ -220,8 +220,14 @@ test('3 sin contestar seguidas frenan (riesgo de revocación); contestar reinici
   reloj.avanzar(26 * 3600 * 1000);
   assert.equal((await ll.llamar({ clave: 'd', resumen: 'x' })).motivo, 'riesgo_revocacion');
   ws[2].emit('message', JSON.stringify({ event_id: 'e9', type: 'transport.answered' }));
-  // Con delegación «client» la Live API rechaza response.create: no se manda (prueba real del 11-dic).
-  assert.deepEqual(ws[2].enviados.map((m) => JSON.parse(m).type), []);
+  // Con delegación «client» la Live API rechaza response.create: no se manda (prueba real del 11-dic). Se anexan
+  // instrucciones por el canal lateral para que hable (session.instructions.append, documentado).
+  const enviados = ws[2].enviados.map((m) => JSON.parse(m));
+  assert.deepEqual(enviados.map((m) => m.type), ['session.instructions.append']);
+  assert.equal(enviados[0].delegation_id, null);
+  assert.match(enviados[0].content, /Immediately say the following exactly and in full/);
+  assert.match(enviados[0].content, /Hay un caso urgente/);
+  assert.ok(enviados[0].content.length < 1500);
   assert.equal((await ll.llamar({ clave: 'd', resumen: 'x' })).ok, true);
 });
 
