@@ -355,6 +355,11 @@ test('Cami pide esfuerzo low por defecto y respeta NEW_LLM_CONVERSATIONAL_EFFORT
     { effort: 'medium' });
 });
 
+test('un esfuerzo mal escrito no se envía: queda low', () => {
+  assert.equal(conversationalEffort({ NEW_LLM_CONVERSATIONAL_EFFORT: 'medum' }), 'low');
+  assert.equal(conversationalEffort({ NEW_LLM_CONVERSATIONAL_EFFORT: 'HIGH' }), 'high');
+});
+
 test('sin esfuerzo fijado (gerente interno, reescritura) la peticion no lleva reasoning', async () => {
   assert.equal('reasoning' in (await cuerpoEnviado({})), false);
   assert.equal('reasoning' in (await cuerpoEnviado({ effort: 'low' }, { effort: null })), false);
