@@ -230,7 +230,7 @@ test('respuesta 2xx sin id de sesión es falla (no queda una llamada sin límite
   assert.equal((await ll.llamar({ clave: 'k', resumen: 'x' })).motivo, 'respuesta_sin_sesion');
 });
 
-test('transport.failed y cierre del canal limpian el temporizador', async () => {
+test('transport.failed limpia el temporizador; el cierre del canal lateral NO (la llamada sigue y se cuelga a tiempo)', async () => {
   const ws = [];
   class WsDoble extends EventEmitter { constructor() { super(); ws.push(this); } send() {} close() {} }
   let limpiados = 0;
@@ -241,7 +241,7 @@ test('transport.failed y cierre del canal limpian el temporizador', async () => 
   assert.equal(limpiados, 1);
   await ll.llamar({ clave: 'k2', resumen: 'x' });
   ws[1].emit('close');
-  assert.equal(limpiados, 2);
+  assert.equal(limpiados, 1);
 });
 
 test('diagnóstico: transport.failed y la petición se registran completos y sin secretos', async () => {
