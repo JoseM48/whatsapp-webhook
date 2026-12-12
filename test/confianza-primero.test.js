@@ -73,7 +73,9 @@ test('intérprete de respaldo: "¿cómo los busco en Airbnb?" pide el anuncio y 
 });
 
 test('redactor: presentación ya enviada, dirección para todos y enlace del anuncio solo si lo pide', () => {
-  const w = fs.readFileSync(path.join(__dirname, '..', 'lib', 'pilot', 'llm', 'writer.js'), 'utf8');
+  // CASO-0776 t6: el texto del prompt vive en instrucciones/writer_system.txt; se lee junto con writer.js.
+  const w = fs.readFileSync(path.join(__dirname, '..', 'lib', 'pilot', 'llm', 'writer.js'), 'utf8')
+    + '\n' + fs.readFileSync(path.join(__dirname, '..', 'lib', 'pilot', 'llm', 'instrucciones', 'writer_system.txt'), 'utf8');
   assert.match(w, /presentacion_jose_enviada/);
   assert.match(w, /without asking for a payment first/);
   assert.match(w, /topic \\"airbnb_listing\\"|topic "airbnb_listing"/);

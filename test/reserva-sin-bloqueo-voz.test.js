@@ -28,7 +28,9 @@ test('llamada: sin la regla (política apagada) queda la del anticipo del ensayo
 });
 
 test('chat: el redactor tiene la regla del hecho reserva_sin_bloqueo', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'pilot', 'llm', 'writer.js'), 'utf8');
+  // CASO-0776 t6: el texto del prompt vive en instrucciones/writer_system.txt; se lee junto con writer.js.
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'pilot', 'llm', 'writer.js'), 'utf8')
+    + '\n' + fs.readFileSync(path.join(__dirname, '..', 'lib', 'pilot', 'llm', 'instrucciones', 'writer_system.txt'), 'utf8');
   assert.match(src, /RESERVATION WITHOUT BLOCKING, 30\+ NIGHTS/);
   assert.match(src, /"reserva_sin_bloqueo"/);
 });
