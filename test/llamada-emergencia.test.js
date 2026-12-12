@@ -87,7 +87,8 @@ test('forma del cuerpo: POST /v1/live/sessions con transport sip y troncal de Me
   const b = JSON.parse(opts.body);
   assert.equal(b.session.model, 'gpt-live-1');
   assert.deepEqual(b.session.audio, { output: { voice: 'marin' } });
-  assert.deepEqual(b.session.delegation, { type: 'client' });
+  assert.deepEqual(b.session.delegation, { type: 'responses', responses: { model: 'gpt-6-luna' } });
+  assert.equal(b.session.tools, undefined);
   assert.equal(b.session.audio.format, undefined);
   assert.match(b.session.instructions, /José, habla Cami de Miu\. Hay un caso urgente: Huésped sin poder entrar al LF-210\. Revisa tu WhatsApp interno\./);
   assert.deepEqual(b.transport, {
@@ -220,14 +221,13 @@ test('3 sin contestar seguidas frenan (riesgo de revocación); contestar reinici
   reloj.avanzar(26 * 3600 * 1000);
   assert.equal((await ll.llamar({ clave: 'd', resumen: 'x' })).motivo, 'riesgo_revocacion');
   ws[2].emit('message', JSON.stringify({ event_id: 'e9', type: 'transport.answered' }));
-  // Con delegación «client» la Live API rechaza response.create: no se manda (prueba real del 11-dic). Se anexan
-  // instrucciones por el canal lateral para que hable (session.instructions.append, documentado).
+  // B2b: con delegación «responses» al contestar se manda response.create (no session.instructions.append).
   const enviados = ws[2].enviados.map((m) => JSON.parse(m));
-  assert.deepEqual(enviados.map((m) => m.type), ['session.instructions.append']);
-  assert.equal(enviados[0].delegation_id, null);
-  assert.match(enviados[0].content, /Immediately say the following exactly and in full/);
-  assert.match(enviados[0].content, /Hay un caso urgente/);
-  assert.ok(enviados[0].content.length < 1500);
+  assert.deepEqual(enviados.map((m) => m.type), ['response.create']);
+  assert.match(enviados[0].response.instructions, /Say the following exactly and in full/);
+  assert.match(enviados[0].response.instructions, /Hay un caso urgente/);
+  assert.deepEqual(enviados[0].response.output_modalities, ['audio']);
+  assert.ok(enviados[0].response.instructions.length < 1500);
   assert.equal((await ll.llamar({ clave: 'd', resumen: 'x' })).ok, true);
 });
 
@@ -244,6 +244,76 @@ test('un «contestó» repetido no manda otra orden ni reinicia el temporizador 
   ws[0].emit('message', JSON.stringify({ event_id: 'otro', type: 'transport.answered' }));
   assert.equal(ws[0].enviados.length, 1);
   assert.equal(programados, antes + 1);
+});
+
+// ------------------------------------------------------- CASO-0743 B2b
+test('B2b: el modelo de delegación sale de LLAMADA_EMERGENCIA_MODELO_DELEGACION (por defecto gpt-6-luna), sin tools', async () => {
+  assert.equal(leerConfigEmergencia({}).modeloDelegacion, 'gpt-6-luna');
+  const f = fetchDoble();
+  const ll = createLlamadaEmergencia({ env: envCompleto({ LLAMADA_EMERGENCIA_MODELO_DELEGACION: 'modelo-x' }), fetchImpl: f, log: logDoble(), ...sinTimers });
+  await ll.llamar({ clave: 'm1', resumen: 'x' });
+  const b = JSON.parse(f.llamadas[0].opts.body);
+  assert.deepEqual(b.session.delegation, { type: 'responses', responses: { model: 'modelo-x' } });
+  assert.equal(b.session.tools, undefined);
+  assert.match(b.session.instructions, /Los detalles están en tu WhatsApp interno/);
+});
+
+test('B2b: al contestar se manda response.create una sola vez, con el mensaje en instructions, y se registra la orden', async () => {
+  const ws = [];
+  class WsDoble extends EventEmitter { constructor() { super(); this.enviados = []; ws.push(this); } send(m) { this.enviados.push(m); } close() {} }
+  const log = logDoble();
+  const ll = createLlamadaEmergencia({ env: envCompleto(), fetchImpl: fetchDoble(), WebSocketImpl: WsDoble, log, ...sinTimers });
+  await ll.llamar({ clave: 'm2', resumen: 'Puerta abierta' });
+  ws[0].emit('message', JSON.stringify({ type: 'transport.answered' }));
+  ws[0].emit('message', JSON.stringify({ event_id: 'otro', type: 'transport.answered' }));
+  const env = ws[0].enviados.map((m) => JSON.parse(m));
+  assert.equal(env.length, 1);
+  assert.equal(env[0].type, 'response.create');
+  assert.match(env[0].response.instructions, /José, habla Cami de Miu\. Hay un caso urgente: Puerta abierta\. Revisa tu WhatsApp interno\./);
+  assert.ok(!ws[0].enviados.join('').includes('session.instructions.append'));
+  const orden = log.lineas.find((l) => l.startsWith('llamada_emergencia_orden_enviada'));
+  assert.ok(orden.includes('response.create') && orden.includes('gpt-6-luna'));
+  assert.ok(!log.lineas.some((l) => l.startsWith('llamada_emergencia_instrucciones_enviadas')));
+});
+
+test('B2b: un fallo del modelo no cuenta como intento, no reintenta con otro modelo y se registra', async () => {
+  const f = fetchDoble({ status: 400, json: { error: { code: 'invalid_value', message: 'Unsupported model gpt-6-luna for delegation', param: 'session.delegation.responses.model' } } });
+  const log = logDoble();
+  const reloj = relojDoble();
+  const ll = createLlamadaEmergencia({ env: envCompleto({ LLAMADA_EMERGENCIA_MAX_DIA: '1' }), fetchImpl: f, now: reloj.now, log, ...sinTimers });
+  const r = await ll.llamar({ clave: 'm3', resumen: 'x' });
+  // Un 2.º intento inmediato (MAX_DIA=1, sin esperar 3 min) sigue permitido porque el fallo no gastó intento.
+  const r2 = await ll.llamar({ clave: 'm3', resumen: 'x' });
+  assert.equal(r2.motivo, 'modelo_no_disponible');
+  assert.equal(r.ok, false);
+  assert.equal(r.motivo, 'modelo_no_disponible');
+  assert.equal(f.llamadas.length, 2);
+  assert.ok(log.lineas.some((l) => l.startsWith('llamada_emergencia_modelo_fallo') && l.includes('Unsupported model')));
+  const e = ll.estado();
+  assert.equal(e.llamadas_hoy, 0);
+  assert.equal(e.sin_contestar_seguidas, 0);
+  // Otros rechazos (p. ej. credenciales) siguen contando.
+  const h = fetchDoble({ status: 401, json: { error: { message: 'Invalid API key' } } });
+  const ll3 = createLlamadaEmergencia({ env: envCompleto(), fetchImpl: h, now: reloj.now, log, ...sinTimers });
+  assert.equal((await ll3.llamar({ clave: 'm4', resumen: 'x' })).motivo, 'rechazada_openai');
+  assert.equal(ll3.estado().llamadas_hoy, 1);
+});
+
+test('B2b: se registra el tiempo hasta hablar (una vez) desde contestar', async () => {
+  const ws = [];
+  class WsDoble extends EventEmitter { constructor() { super(); ws.push(this); } send() {} close() {} }
+  const log = logDoble();
+  const reloj = relojDoble();
+  const ll = createLlamadaEmergencia({ env: envCompleto(), fetchImpl: fetchDoble(), WebSocketImpl: WsDoble, now: reloj.now, log, ...sinTimers });
+  await ll.llamar({ clave: 'm5', resumen: 'x' });
+  ws[0].emit('message', JSON.stringify({ type: 'transport.answered' }));
+  reloj.avanzar(2500);
+  ws[0].emit('message', JSON.stringify({ type: 'response.created', response: { status: 'in_progress' } }));
+  ws[0].emit('message', JSON.stringify({ type: 'response.done', response: { status: 'completed' } }));
+  const t = log.lineas.filter((l) => l.startsWith('llamada_emergencia_tiempo_a_hablar'));
+  assert.equal(t.length, 1);
+  assert.ok(t[0].includes('"segundos":2.5') && t[0].includes('response.created'));
+  assert.equal(log.lineas.filter((l) => l.startsWith('llamada_emergencia_respuesta')).length, 2);
 });
 
 test('respuesta 2xx sin id de sesión es falla (no queda una llamada sin límite)', async () => {
