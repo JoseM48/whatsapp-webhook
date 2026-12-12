@@ -954,7 +954,9 @@ test('reglas de voz: fuera del horizonte usa el mensaje de la herramienta, tarif
 });
 
 test('writer del chat: la fecha de precios revisados nunca es una fecha "desde"', () => {
-  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'lib', 'pilot', 'llm', 'writer.js'), 'utf8');
+  // CASO-0776 t6: el texto del prompt vive en lib/pilot/llm/instrucciones/*.txt; se lee junto con el código de writer.js (misma búsqueda de frases).
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'lib', 'pilot', 'llm', 'writer.js'), 'utf8')
+    + '\n' + require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'lib', 'pilot', 'llm', 'instrucciones', 'writer_system.txt'), 'utf8');
   assert.match(src, /OUT OF HORIZON \(voice call 2026-10-23/);
   assert.match(src, /never a date FROM which dates, availability or quotes open/);
 });
@@ -1494,7 +1496,9 @@ test('early check-in: herramienta y regla del PMS; llega al PMS con tipo early; 
 test('2026-10-29: el chat saluda igual que la llamada (asistente virtual de José Manuel) y la voz cierra tras un sí y explica el anticipo', () => {
   const fs = require('fs');
   const path = require('path');
-  const writer = fs.readFileSync(path.join(__dirname, '../lib/pilot/llm/writer.js'), 'utf8');
+  // CASO-0776 t6: el texto del prompt vive en lib/pilot/llm/instrucciones/*.txt; se lee junto con el código de writer.js.
+  const writer = fs.readFileSync(path.join(__dirname, '../lib/pilot/llm/writer.js'), 'utf8')
+    + '\n' + fs.readFileSync(path.join(__dirname, '../lib/pilot/llm/instrucciones/writer_system.txt'), 'utf8');
   // Revisión 2026-11-22: la frase sale del hecho "trust" del PMS (años de confianza_v1.anos_anfitrion).
   assert.match(writer, /"¡Hola! <INTRO> ¿Qué fechas necesitas y para cuántas personas\?"/);
   assert.match(writer, /Soy Cami, la asistente virtual de José Manuel, anfitrión de Miu La Frontera con más de 2\.000 reseñas/);
