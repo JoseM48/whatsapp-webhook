@@ -472,6 +472,14 @@ const pmsPilotClient = new PmsPilotClient({
   conversationalToolsTimeoutMs: Number(process.env.PMS_LITE_CONVERSATIONAL_TOOLS_TIMEOUT_MS || 6000)
 });
 
+// CASO-0694 (RC-008): lee el estado de los numeros de WhatsApp que este webhook ya conoce (solo lectura, Graph) y se lo reporta al PMS
+// cada 15 min (la primera vez a los 60 s de arrancar). Sin PMS_LITE_ENABLED o sin base del PMS no hace nada. Nunca frena el webhook.
+if (PMS_LITE_ENABLED && PMS_LITE_BASE_URL) {
+  try {
+    require('./lib/pilot/numeros-meta').programar({ env: process.env, pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL, fetchFn: (u, o) => fetch(u, o), logger: console });
+  } catch (error) { console.warn('[numeros-meta] no_programado', { code: error?.code || 'error' }); }
+}
+
 const pmsWarmup = createPmsWarmup({
   enabled: M0_CLOSED_PILOT_ENABLED ||
     String(process.env.PMS_LITE_WARMUP_ENABLED || 'false').toLowerCase() === 'true',
