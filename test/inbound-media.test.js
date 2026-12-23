@@ -307,15 +307,32 @@ test('el tope de una descarga se puede subir solo para esa llamada (video de mar
     return new InboundMediaDownloader({ http, accessToken: 't' });
   };
 
-  test('CASO-0203: video de 12 MB de una persona del equipo se baja con tope de 25 MB', async () => {
-    assert.equal(VIDEO_EQUIPO_MAX_BYTES, 25 * MB);
+  // CONTENCIÓN CASO-0857 (2026-12-23): el tope del video del equipo vuelve a 10 MB (antes 25 MB).
+  test('CASO-0857: video de 12 MB de una persona del equipo queda demasiado_grande, sin contenido ni pregunta al PMS', async () => {
+    assert.equal(VIDEO_EQUIPO_MAX_BYTES, 10 * MB);
     const d = descargador(Buffer.alloc(12 * MB, 1));
     const preguntas = [];
     const a = await adjuntoConTopeEquipo({ media: video, from: '573001112233', esEquipo: async (t) => { preguntas.push(t); return true; },
       descargar: (m, o) => d.adjunto(m, o) });
-    assert.equal(a.estado, 'guardado');
+    assert.equal(a.estado, 'demasiado_grande');
+    assert.equal(a.motivo, 'supera 10 MB');
     assert.equal(a.size_bytes, 12 * MB);
-    assert.deepEqual(preguntas, ['573001112233']);
+    assert.equal(a.contenido_base64, undefined);
+    assert.deepEqual(preguntas, []);
+  });
+
+  test('CASO-0857: el video de 21,7 MB que tumbó la base no se baja y dice la verdad', async () => {
+    const d = descargador(Buffer.alloc(Math.round(21.7 * MB), 1));
+    const a = await adjuntoConTopeEquipo({ media: video, from: '573001112233', esEquipo: async () => true, descargar: (m, o) => d.adjunto(m, o) });
+    assert.equal(a.estado, 'demasiado_grande');
+    assert.equal(a.motivo, 'supera 10 MB');
+    assert.equal(a.contenido_base64, undefined);
+  });
+
+  test('CASO-0857: un video de 9 MB del equipo se sigue guardando', async () => {
+    const d = descargador(Buffer.alloc(9 * MB, 1));
+    const a = await adjuntoConTopeEquipo({ media: video, from: '573001112233', esEquipo: async () => true, descargar: (m, o) => d.adjunto(m, o) });
+    assert.equal(a.estado, 'guardado');
   });
 
   test('CASO-0203: el mismo video de un huésped sigue en 10 MB', async () => {
@@ -351,6 +368,7 @@ test('el tope de una descarga se puede subir solo para esa llamada (video de mar
     const a = await adjuntoConTopeEquipo({ media: video, from: 'x', esEquipo: async () => { throw Object.assign(new Error('x'), { code: 'ECONNRESET' }); },
       descargar: (m, o) => d.adjunto(m, o), logger: { error: (...e) => errores.push(e) } });
     assert.equal(a.estado, 'demasiado_grande');
-    assert.equal(errores.length, 1);
+    assert.equal(errores.length, 0); // CASO-0857: con tope de 10 MB ya no se pregunta al PMS
+
   });
 }
