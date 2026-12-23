@@ -54,7 +54,8 @@ const { readGateConfig } = require('./lib/pilot/llm/route-gate');
 const { interpretManagerMessage, commandForAction, offerAvailableActions,
   isLiteralCommand } = require('./lib/pilot/llm/manager-intent');
 const { createM0DeliveryReceiptHandler } = require('./lib/pilot/m0-delivery-receipts');
-const { reportarDescartes } = require('./lib/pilot/descartes');
+const { reportarDescartes, RUTA_DESCARTES } = require('./lib/pilot/descartes');
+const { crearTopeIntentos, configDesdeEnv: configTopeIntentos } = require('./lib/pilot/tope-intentos');
 const { resolverSinNumero, recordarParejas, crearPedirNumero } = require('./lib/pilot/sin-numero');
 const { extractMetaMessages, extractMetaStatuses, m0CommercialText, textoDeContactos, textoParaCami, avisoNoLeido } = require('./lib/pilot/meta-inbound');
 const { crearCacheNumerosPropiedad, crearSalidaPorNumero, cargarDesdePms, rutaControlM0 } = require('./lib/pilot/numero-propiedad');
@@ -1812,7 +1813,10 @@ async function escalateToHuman(from, payload) {
 // ===============================
 // Webhook listener (POST /webhook)
 // ===============================
-app.post('/webhook', async (req, res) => {
+// CASO-0857: el mismo message.id con N respuestas 5xx se responde 200 y queda en cuarentena, con aviso a la cola de Teo.
+const topeIntentos = crearTopeIntentos({ ...configTopeIntentos(),
+  avisar: (items) => pmsPilotClient.postUrl(`${String(PMS_LITE_BASE_URL || '').replace(/\/$/, '')}${RUTA_DESCARTES}`, { items }, { timeoutMs: 15000 }) });
+app.post('/webhook', topeIntentos.middleware(), async (req, res) => {
   try {
     const metaAuth = validateMetaSignature({
       rawBody: req.rawBody,
