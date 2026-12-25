@@ -43,7 +43,9 @@ test('la captura comercial M0 espera PMS y recupera sólo su operación idempote
   assert.ok(closedBranch > 0 && wait > closedBranch && capture > wait);
   // Fase 3 (2026-09-28): la captura va envuelta en capturarConRespaldo (si falla
   // con archivo, se reintenta sin el contenido), pero sigue pasando por la misma
-  // operacion idempotente del PMS a traves de pmsWarmup.run.
-  assert.match(source, /capture:\s*\(payload\)\s*=>\s*capturarConRespaldo\(\(p\)\s*=>\s*pmsWarmup\.run\(\(\)\s*=>\s*pilotOrchestrator\.capture\(p\)\),\s*payload\)/);
+  // operacion idempotente del PMS a traves de pmsWarmup.run. Desde el paso 13 (CASO-0858) esa envoltura va dentro de
+  // capturarConCajon, que con el cajon apagado llama a capturarConRespaldo con lo mismo (test/cajon-archivos.test.js).
+  assert.match(source, /const capturarConCajon = crearCapturaConCajon\(\{ pms: pmsPilotClient, http: axios \}\)/);
+  assert.match(source, /capture:\s*\(payload\)\s*=>\s*capturarConCajon\(\(p\)\s*=>\s*pmsWarmup\.run\(\(\)\s*=>\s*pilotOrchestrator\.capture\(p\)\),\s*payload\)/);
   assert.match(source, /M0_CLOSED_PILOT_ENABLED\) await pmsWarmup\.waitUntilReady\(\{ force: true \}\)/);
 });

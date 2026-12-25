@@ -68,7 +68,9 @@ const VIDEO_MARCA_MAX_BYTES = 16 * 1024 * 1024;
 const { atenderMarca, separarMarca, crearCacheNumerosMarca, crearMemoriaRemitentesMarca, cuerpoSalidaMarca, despacharSalidasMarca, debeEsperarMarca, crearSubirMedia } = require('./lib/pilot/numero-marca');
 const { atenderEquipos, crearCacheNumeros, cuerpoInteractivo, cuerpoSalidaEquipos, debeReintentar, debeEsperarEquipos, crearMemoriaRemitentes, RUTA_RECLAMAR: RUTA_EQUIPOS_RECLAMAR, rutaResultado: rutaEquiposResultado } = require('./lib/pilot/numero-equipos');
 const { InboundAudioTranscriber } = require('./lib/pilot/inbound-audio');
-const { InboundMediaDownloader, capturarConRespaldo, audioDelEquipo, adjuntoConTopeEquipo } = require('./lib/pilot/inbound-media');
+const { InboundMediaDownloader, audioDelEquipo, adjuntoConTopeEquipo } = require('./lib/pilot/inbound-media');
+const { crearCapturaConCajon } = require('./lib/pilot/cajon-archivos');
+const { crearManejadorBajar } = require('./lib/pilot/cajon-bajar');
 const { InboundImageReader, createImageBurst, prepararTurnoImagen, iniciarLectura, registrarTextoEnRafaga, registrarEntrega, turnoSinNombre } = require('./lib/pilot/inbound-image-reader');
 const { parseFlowResponse, flowResponseToText } = require('./lib/pilot/flow-response');
 const { toFile } = require('openai');
@@ -193,6 +195,19 @@ app.use(express.json({
   limit: '1mb',
   verify: (req, _res, buffer) => { req.rawBody = Buffer.from(buffer); }
 }));
+// CAJÓN DE ARCHIVOS (paso 13, CASO-0858): el PMS pide volver a bajar de Meta un archivo que no llegó a la bodega (lib/pilot/cajon-bajar.js).
+const manejarBajar = crearManejadorBajar({ descargar: (media, opciones) => inboundMediaDownloader.buffer(media, opciones) });
+app.post('/internal/archivo/bajar', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const r = await manejarBajar({ headers: req.headers, rawBody: req.rawBody, body: req.body });
+    if (r.buffer) return res.status(200).type('application/octet-stream').send(r.buffer);
+    return res.status(r.status).json({ error: r.error });
+  } catch (e) {
+    console.error('[archivo-cajon] bajar_error', { code: e?.code || e?.name || 'error' });
+    return res.status(503).json({ error: 'internal_error' });
+  }
+});
 // Public, unauthenticated static hosting for apartment photos the M0 pilot
 // attaches to WhatsApp messages (Meta's image API needs a plain public link).
 app.use('/media/photos', express.static(path.join(__dirname, 'public', 'photos'), { maxAge: '7d' }));
@@ -943,8 +958,10 @@ const m0InterpretationAi = createInterpretationRouter({
   timeoutMs: Number(process.env.NEW_LLM_CONVERSATIONAL_TIMEOUT_MS || 20000)
 });
 
+// Con el cajón apagado es capturarConRespaldo, igual que siempre (lib/pilot/cajon-archivos.js).
+const capturarConCajon = crearCapturaConCajon({ pms: pmsPilotClient, http: axios });
 const m0CommercialResponder = createM0CommercialResponder({
-  capture: (payload) => capturarConRespaldo((p) => pmsWarmup.run(() => pilotOrchestrator.capture(p)), payload),
+  capture: (payload) => capturarConCajon((p) => pmsWarmup.run(() => pilotOrchestrator.capture(p)), payload),
   ai: m0InterpretationAi,
   closedPilot: m0ClosedPilot,
   pms: pmsPilotClient,
