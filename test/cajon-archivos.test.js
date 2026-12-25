@@ -19,16 +19,17 @@ const mensaje = (extra = {}) => ({ from: '573000000301', text: '[M0_UNSUPPORTED_
 const ENLACE = 'https://bodega.example/obj?X-Amz-Signature=secreta';
 const dormir = () => new Promise((r) => { setImmediate(r); });
 
-function montar({ activo = true, reserva, confirmar, put, captura } = {}) {
-  const v = { preguntas: 0, reservas: [], puestos: [], confirmadas: [], capturas: [], logs: [], reloj: 0 };
+function montar({ activo = true, reserva, confirmar, cerrar, put, captura } = {}) {
+  const v = { preguntas: 0, reservas: [], puestos: [], confirmadas: [], cierres: [], capturas: [], logs: [], reloj: 0 };
   const pms = {
     archivoActivo: async () => { v.preguntas += 1; if (activo instanceof Error) throw activo; return activo; },
     archivoReservar: async (b) => { v.reservas.push(b); return reserva ? reserva(b) : { destino: 'cajon', ficha_id: 7, subida: { forma: 'simple', url: ENLACE, headers: { 'content-type': 'image/jpeg' } } }; },
-    archivoConfirmar: async (id) => { v.confirmadas.push(id); return confirmar ? confirmar(id) : { estado: 'guardado' }; }
+    archivoConfirmar: async (id) => { v.confirmadas.push(id); return confirmar ? confirmar(id) : { estado: 'guardado' }; },
+    archivoCerrar: async (b) => { v.cierres.push(b); return cerrar ? cerrar(b) : { cierre: 'cerrada' }; }
   };
   const cliente = { put: async (url, cuerpo, cfg) => { v.puestos.push({ url, cuerpo, cfg }); if (put) return put(v.puestos.length); return { status: 200 }; } };
   const anota = (...a) => v.logs.push(a);
-  const capturar = crearCapturaConCajon({ pms, http: cliente, ahora: () => v.reloj, logger: { info: anota, error: anota } });
+  const capturar = crearCapturaConCajon({ pms, http: cliente, esperaCierreMs: 5, ahora: () => v.reloj, logger: { info: anota, error: anota } });
   const capture = async (p) => { v.capturas.push(p); if (captura) return captura(p, v.capturas.length); return { ok: v.capturas.length }; };
   v.mandar = (p) => capturar(capture, p);
   v.encender = async () => { await v.mandar(mensaje()); await dormir(); v.capturas.length = 0; };
@@ -94,53 +95,88 @@ test('encendido: sube los bytes exactos, confirma y captura con la ficha y sin e
   }
 });
 
-test('la bodega falla una vez: reintenta y queda; falla siempre: confirma igual para que el PMS la vuelva a bajar', async () => {
+test('la bodega falla una vez: reintenta y queda con su ficha, sin cerrar nada', async () => {
   const una = montar({ put: (n) => { if (n === 1) throw falla(503); return {}; } });
   await una.encender();
   await una.mandar(mensaje());
+  await dormir();
   assert.equal(una.puestos.length, 2);
   assert.equal(una.capturas[0].adjunto.ficha_id, 7);
-  const nunca = montar({ put: () => { throw falla(503); }, confirmar: () => ({ estado: 'fallo_subida' }) });
-  await nunca.encender();
-  await nunca.mandar(mensaje());
-  assert.equal(nunca.puestos.length, 2);
-  assert.deepEqual(nunca.confirmadas, [7]);
-  assert.equal(nunca.capturas.length, 1);
-  assert.equal(nunca.capturas[0].adjunto.ficha_id, 7);
-  assert.doesNotMatch(JSON.stringify(nunca.logs), /bodega\.example|secreta/);
+  assert.equal(una.cierres.length, 0);
 });
 
-test('el PMS se cae al confirmar: el mensaje sigue con su ficha', async () => {
-  const v = montar({ confirmar: () => { throw falla(503); } });
-  await v.encender();
-  await v.mandar(mensaje());
-  assert.equal(v.capturas[0].adjunto.ficha_id, 7);
+test('si no quedó «guardado», el mensaje va con el archivo adentro y la ficha se cierra sin aviso', async () => {
+  const casos = [
+    { put: () => { throw falla(503); } }, // la bodega falla las dos veces
+    { confirmar: () => { throw falla(503); } }, // subió, pero el PMS no confirma
+    { confirmar: () => ({ estado: 'fallo_subida' }) }, { confirmar: () => ({ estado: 'pendiente' }) }, { confirmar: () => undefined },
+    { reserva: () => ({ destino: 'cajon', ficha_id: 7, subida: { forma: 'partes' } }) },
+    { reserva: () => { throw falla(500); } } // pudo crear la ficha y perderse la respuesta
+  ];
+  for (const caso of casos) {
+    const v = montar(caso);
+    await v.encender();
+    const p = mensaje();
+    await v.mandar(p);
+    await dormir();
+    assert.equal(v.capturas.length, 1);
+    assert.equal(v.capturas[0], p); // el mismo mensaje de siempre
+    assert.deepEqual(v.cierres, [{ external_message_id: 'wamid.inventado', sha256: huella(BYTES), en_base: true }]);
+    assert.doesNotMatch(JSON.stringify(v.logs), /bodega\.example|secreta|573000000301|wamid/);
+  }
 });
 
-test('sin enlace (niega, se cae, o pide partes) sigue con el archivo adentro, como hoy', async () => {
-  for (const reserva of [() => ({ destino: 'base', motivo: 'no_es_del_equipo' }), () => { throw falla(500); }, () => undefined,
-    () => ({ destino: 'cajon', ficha_id: 7, subida: { forma: 'partes' } })]) {
+test('si el PMS niega el enlace no hay ficha que cerrar', async () => {
+  for (const reserva of [() => ({ destino: 'base', motivo: 'no_es_del_equipo' }), () => undefined]) {
     const v = montar({ reserva });
     await v.encender();
     const p = mensaje();
     await v.mandar(p);
+    await dormir();
     assert.equal(v.capturas[0], p);
-    assert.equal(v.puestos.length, 0);
+    assert.equal(v.puestos.length + v.cierres.length, 0);
   }
 });
 
-test('la captura con ficha falla (PMS viejo o caído): se repite con el archivo adentro y, si tampoco, como hoy sin él', async () => {
+test('la captura con ficha falla: se repite con el archivo adentro y se cierra; si tampoco entra, se cierra con aviso', async () => {
   const v = montar({ captura: (p) => { if (p.adjunto.ficha_id) throw falla(400); return 'ok'; } });
   await v.encender();
   const p = mensaje();
   assert.equal(await v.mandar(p), 'ok');
+  await dormir();
   assert.equal(v.capturas.length, 2);
   assert.equal(v.capturas[1], p);
+  assert.deepEqual(v.cierres.map((c) => c.en_base), [true]);
   const peor = montar({ captura: (x) => { if (x.adjunto.ficha_id || x.adjunto.contenido_base64) throw falla(413); return 'ok'; } });
-  await peor.mandar(mensaje()); await dormir(); peor.capturas.length = 0;
+  await peor.encender();
   assert.equal(await peor.mandar(mensaje()), 'ok');
+  await dormir();
   assert.equal(peor.capturas.length, 3);
   assert.equal(peor.capturas[2].adjunto.estado, 'no_descargado');
+  assert.deepEqual(peor.cierres.map((c) => c.en_base), [false]);
+});
+
+test('si ninguna captura entra, lanza como hoy y la ficha queda abierta para la siguiente entrega de Meta', async () => {
+  let caido = false;
+  const v = montar({ captura: () => { if (caido) throw falla(500); return 'ok'; } });
+  await v.encender();
+  caido = true;
+  await assert.rejects(v.mandar(mensaje()));
+  await dormir();
+  assert.equal(v.cierres.length, 0);
+});
+
+test('el cierre no demora el mensaje, insiste hasta tres veces y nunca lanza', async () => {
+  let soltar;
+  const v = montar({ put: () => { throw falla(503); }, cerrar: () => new Promise((r) => { soltar = r; }) });
+  await v.encender();
+  assert.deepEqual(await v.mandar(mensaje()), { ok: 1 }); // el cierre sigue sin contestar
+  soltar();
+  const terco = montar({ put: () => { throw falla(503); }, cerrar: () => { throw falla(500); } });
+  await terco.encender();
+  await terco.mandar(mensaje());
+  await new Promise((r) => { setTimeout(r, 60); });
+  assert.equal(terco.cierres.length, 3);
 });
 
 test('lo que llega a otra propiedad (A22) no entra al cajón', async () => {
@@ -159,7 +195,7 @@ test('por la red de verdad: llegan los bytes exactos con su content-length; una 
   await new Promise((r) => { s.listen(0, '127.0.0.1', r); });
   try {
     const grande = crypto.randomBytes(12 * 1024 * 1024); // por encima del tope de fábrica de axios
-    const pms = { archivoActivo: async () => true, archivoConfirmar: async () => ({ estado: 'guardado' }),
+    const pms = { archivoActivo: async () => true, archivoConfirmar: async () => ({ estado: 'guardado' }), archivoCerrar: async () => ({ cierre: 'cerrada' }),
       archivoReservar: async () => ({ destino: 'cajon', ficha_id: 9, subida: { forma: 'simple', url: `http://127.0.0.1:${s.address().port}/o`, headers: { 'content-type': 'video/mp4', 'x-amz-checksum-sha256': 'abc' } } }) };
     const capturar = crearCapturaConCajon({ pms, http: axios, logger: { info() {}, error() {} }, topeSubidaMs: 2000 });
     const p = mensaje({ adjunto: adjunto({ tipo: 'video', contenido_base64: grande.toString('base64') }) });
@@ -173,21 +209,22 @@ test('por la red de verdad: llegan los bytes exactos con su content-length; una 
     assert.equal(recibido.h['x-amz-checksum-sha256'], 'abc');
     contestar = false;
     const t = Date.now();
-    assert.equal((await capturar(async (x) => x, mensaje())).adjunto.ficha_id, 9);
+    assert.ok((await capturar(async (x) => x, mensaje())).adjunto.contenido_base64);
     assert.ok(Date.now() - t < 3500);
   } finally { s.closeAllConnections(); s.close(); }
 });
 
-test('el cliente del PMS firma las tres llamadas con plazos cortos; la captura con ficha espera lo mismo que con archivo', async () => {
+test('el cliente del PMS firma las cuatro llamadas con plazos cortos; la captura con ficha espera lo mismo que con archivo', async () => {
   const posts = [];
   const cliente = new PmsPilotClient({ http: { post: async (url, body, cfg) => { posts.push({ url, body, cfg }); return { data: { data: { activas: true } } }; } },
     baseUrl: 'https://pms.example', inboundUrl: 'https://pms.example/i', secret: 's' });
   assert.equal(await cliente.archivoActivo(), true);
   await cliente.archivoReservar({ a: 1 });
   await cliente.archivoConfirmar(7);
+  await cliente.archivoCerrar({ b: 1 });
   await cliente.capture({ adjunto: { ficha_id: 7 } });
   assert.deepEqual(posts.map((p) => [p.url, p.cfg.timeout]), [['https://pms.example/api/archivo/subidas/activas', 3000], ['https://pms.example/api/archivo/subidas', 3000],
-    ['https://pms.example/api/archivo/subidas/7/confirmar', 8000], ['https://pms.example/i', 30000]]);
+    ['https://pms.example/api/archivo/subidas/7/confirmar', 8000], ['https://pms.example/api/archivo/subidas/cerrar', 8000], ['https://pms.example/i', 30000]]);
   assert.ok(posts.every((p) => p.cfg.headers['X-PMS-Signature']));
 });
 
