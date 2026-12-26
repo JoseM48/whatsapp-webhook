@@ -56,6 +56,7 @@ const { interpretManagerMessage, commandForAction, offerAvailableActions,
 const { createM0DeliveryReceiptHandler } = require('./lib/pilot/m0-delivery-receipts');
 const { reportarDescartes } = require('./lib/pilot/descartes');
 const { resolverSinNumero, crearPedirNumero } = require('./lib/pilot/sin-numero');
+const { crearManejadorResponder, RUTA_RESPONDER } = require('./lib/pilot/sin-numero-responder');
 const { extractMetaMessages, extractMetaStatuses, m0CommercialText, textoDeContactos, textoParaCami, avisoNoLeido } = require('./lib/pilot/meta-inbound');
 const { crearCacheNumerosPropiedad, crearSalidaPorNumero, cargarDesdePms, rutaControlM0 } = require('./lib/pilot/numero-propiedad');
 const { configNumeroJose, numerosPropios: numerosPropiosJose, capacidades: capacidadesJose, reportarEntradas: reportarEntradasJose } = require('./lib/pilot/numero-jose');
@@ -206,6 +207,19 @@ app.post('/internal/archivo/bajar', async (req, res) => {
   } catch (e) {
     console.error('[archivo-cajon] bajar_error', { code: e?.code || e?.name || 'error' });
     return res.status(503).json({ error: 'internal_error' });
+  }
+});
+// CASO-0819 t6: Teo le contesta a mano, desde el PMS, a quien escribió sin mostrar su número (lib/pilot/sin-numero-responder.js).
+const manejarResponderSinNumero = crearManejadorResponder({ post: (...a) => axios.post(...a), token: () => process.env.ACCESS_TOKEN,
+  phoneNumberId: process.env.PHONE_NUMBER_ID });
+app.post(RUTA_RESPONDER, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const r = await manejarResponderSinNumero({ headers: req.headers, rawBody: req.rawBody, body: req.body });
+    return res.status(r.status).json(r.body);
+  } catch (e) {
+    console.error('[sin-numero] responder_error', { code: e?.code || e?.name || 'error' });
+    return res.status(502).json({ error: 'incierto' });
   }
 });
 // Public, unauthenticated static hosting for apartment photos the M0 pilot
