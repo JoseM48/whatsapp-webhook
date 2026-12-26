@@ -55,7 +55,7 @@ const { interpretManagerMessage, commandForAction, offerAvailableActions,
   isLiteralCommand } = require('./lib/pilot/llm/manager-intent');
 const { createM0DeliveryReceiptHandler } = require('./lib/pilot/m0-delivery-receipts');
 const { reportarDescartes } = require('./lib/pilot/descartes');
-const { resolverSinNumero, recordarParejas, crearPedirNumero } = require('./lib/pilot/sin-numero');
+const { resolverSinNumero, crearPedirNumero } = require('./lib/pilot/sin-numero');
 const { extractMetaMessages, extractMetaStatuses, m0CommercialText, textoDeContactos, textoParaCami, avisoNoLeido } = require('./lib/pilot/meta-inbound');
 const { crearCacheNumerosPropiedad, crearSalidaPorNumero, cargarDesdePms, rutaControlM0 } = require('./lib/pilot/numero-propiedad');
 const { configNumeroJose, numerosPropios: numerosPropiosJose, capacidades: capacidadesJose, reportarEntradas: reportarEntradasJose } = require('./lib/pilot/numero-jose');
@@ -1851,11 +1851,10 @@ app.post('/webhook', async (req, res) => {
     const reenvio = despacharReenvios(req.body, REENVIO, { post: postReenvio });
     if (reenvio.reenviados && !reenvio.body) return res.sendStatus(200);
     const cuerpoEntrante = reenvio.body;
-    // CASO-0819 t2: a quien escribe a Miu sin número visible se le pide, y lo que escribió entra cuando lo comparte. Un cuerpo normal no espera.
+    // CASO-0819 t2: a quien escribe a Miu sin número visible se le pide, y lo que escribió entra cuando lo comparte o escribe con su número.
     const depsSinNumero = { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL, miuId: process.env.PHONE_NUMBER_ID };
     const sinNumero = await resolverSinNumero(cuerpoEntrante, { ...depsSinNumero, isInternal: (tel) => m0ClosedPilot.isInternal(tel),
       pedirNumero: crearPedirNumero({ post: (...a) => axios.post(...a), token: () => process.env.ACCESS_TOKEN, phoneNumberId: process.env.PHONE_NUMBER_ID }) });
-    void recordarParejas(cuerpoEntrante, depsSinNumero);
     // CASO-0819: lo que ningún camino va a leer (p. ej. un mensaje sin número visible) deja log y aviso a Teo. Sin esperar.
     void reportarDescartes(cuerpoEntrante, { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL, joseId: NUMERO_JOSE.phoneNumberId });
     // El PMS no contestó: Meta lo repite y no se pierde (el aviso de arriba cuenta cada mensaje una vez).

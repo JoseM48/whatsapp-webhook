@@ -133,6 +133,91 @@ test('la pareja de un mensaje normal se guarda una vez; si falla se reintenta co
   assert.equal(await recordarParejas(p, falla), 0); assert.equal(m2.size, 0);
 });
 
+// ---- 25-dic: después de la petición, Meta manda el toque y lo que la persona escriba YA CON `from` ----
+const conDe = (m, extra = {}) => ({ ...m, from: TEL, ...extra });
+const contactosConNumero = [{ profile: { name: 'Samuel Prueba', username: 'samuprueba' }, user_id: PERSONA, wa_id: TEL }];
+const pregunta = { ...hola, id: 'wamid.DOS', text: { body: '¿A qué hora puedo entrar?' } };
+const escribe = (id = 'wamid.NUEVO', extra = {}) => ({ from: TEL, from_user_id: PERSONA, id, timestamp: T2, type: 'text', text: { body: '¿Hola?' }, ...extra });
+function pmsPorClase(porClase) {
+  const e = espias(null);
+  e.deps.memoria = new Set();
+  e.deps.pms = { postUrl: async (url, body) => { e.llamadas.push({ url, body }); if (!body.mensajes) return { activo: true, resultados: [] };
+    const x = porClase[body.mensajes[0].clase]; if (x instanceof Error) throw x; return { activo: true, resultados: body.mensajes.map((m) => ({ mensaje: m.crudo.id, ...x })) }; } };
+  return e;
+}
+
+test('toca el botón y Meta YA manda `from`: entra lo que preguntó, en orden; el toque no llega como «no soportado»', async () => {
+  const e = pmsPorClase({ contacto: { accion: 'compartido', telefono: TEL, liberados: [{ nombre: 'Samuel Prueba', crudo: hola }, { nombre: null, crudo: pregunta }] } });
+  const p = cuerpo({ contacts: contactosConNumero, messages: [conDe(tarjeta())] });
+  assert.deepEqual(await resolverSinNumero(p, e.deps), { reintentar: false, pedidos: 0, entraron: 1 });
+  assert.deepEqual(e.llamadas.map((l) => l.body.mensajes.map((m) => [m.clase, m.telefono])), [[['contacto', TEL]]]);
+  assert.deepEqual(extractMetaMessages(p).map((m) => [m.from, m.text, m.messageId, m.name]),
+    [[TEL, hola.text.body, 'wamid.HOLA', 'Samuel Prueba'], [TEL, pregunta.text.body, 'wamid.DOS', 'Samuel Prueba']]);
+  const log = JSON.stringify(e.lineas);
+  for (const privado of ['secreto', 'Samuel', PERSONA, TEL, 'wamid']) assert.ok(!log.includes(privado), privado);
+});
+
+test('toque repetido por Meta con todo adentro: no entra nada; si no había nada guardado, el toque sí entra', async () => {
+  for (const [nada, quedan] of [[false, 0], [true, 1]]) {
+    const e = pmsPorClase({ contacto: { accion: 'compartido', telefono: TEL, liberados: [], nada_guardado: nada } });
+    const p = cuerpo({ contacts: contactosConNumero, messages: [conDe(tarjeta())] });
+    await resolverSinNumero(p, e.deps);
+    assert.equal(extractMetaMessages(p).length, quedan);
+  }
+});
+
+test('escribe con su número en vez de tocar el botón: lo guardado entra antes y una sola vez; se pregunta hasta que no quede nada', async () => {
+  const e = pmsPorClase({ con_numero: { accion: 'con_numero', telefono: TEL, liberados: [{ nombre: 'Samuel', crudo: hola }] } });
+  const p = cuerpo({ contacts: contactosConNumero, messages: [escribe(), escribe('wamid.OTRO')] });
+  assert.equal((await resolverSinNumero(p, e.deps)).entraron, 1);
+  assert.deepEqual(e.llamadas.map((l) => l.body), [{ mensajes: [{ clase: 'con_numero', persona: PERSONA, telefono: TEL, crudo: { id: 'wamid.NUEVO', timestamp: T2 } }] }]);
+  assert.deepEqual(extractMetaMessages(p).map((m) => [m.messageId, m.name]), [['wamid.HOLA', 'Samuel Prueba'], ['wamid.NUEVO', 'Samuel Prueba'], ['wamid.OTRO', 'Samuel Prueba']]);
+  // Meta repite el cuerpo (la captura falló): se vuelve a preguntar.
+  await resolverSinNumero(cuerpo({ messages: [escribe()] }), e.deps);
+  assert.equal(e.llamadas.length, 2);
+  const limpio = pmsPorClase({ con_numero: { accion: 'con_numero', telefono: TEL, liberados: [] } });
+  const q = cuerpo({ messages: [escribe()] }), antes = JSON.stringify(q);
+  await resolverSinNumero(q, limpio.deps); await resolverSinNumero(q, limpio.deps);
+  assert.equal(limpio.llamadas.length, 1); assert.equal(JSON.stringify(q), antes);
+});
+
+test('PMS anterior (422 a con_numero): el mensaje sigue normal y la pareja se guarda como antes', async () => {
+  const e = pmsPorClase({ con_numero: error(422) });
+  const p = cuerpo({ messages: [escribe()] }), antes = JSON.stringify(p);
+  assert.deepEqual(await resolverSinNumero(p, e.deps), { reintentar: false, pedidos: 0, entraron: 0 });
+  assert.equal(JSON.stringify(p), antes);
+  assert.deepEqual(e.llamadas[1].body, { parejas: [{ persona: PERSONA, telefono: TEL }] });
+});
+
+test('PMS caído: el mensaje normal no se frena ni se liga la pareja (se reintenta); el toque solo pide 503', async () => {
+  for (const falla of [error(), error(500), error(401)]) {
+    const e = pmsPorClase({ con_numero: falla, contacto: falla });
+    const p = cuerpo({ messages: [escribe()] }), antes = JSON.stringify(p);
+    assert.equal((await resolverSinNumero(p, e.deps)).reintentar, false);
+    assert.equal(JSON.stringify(p), antes); assert.equal(e.llamadas.length, 1); assert.equal(e.deps.memoria.size, 0);
+  }
+  const caido = pmsPorClase({ contacto: error(500), con_numero: { accion: 'con_numero', telefono: TEL, liberados: [{ crudo: hola }] } });
+  assert.equal((await resolverSinNumero(cuerpo({ messages: [conDe(tarjeta())] }), caido.deps)).reintentar, true);
+  const mezcla = cuerpo({ messages: [conDe(tarjeta()), escribe()] });
+  assert.equal((await resolverSinNumero(mezcla, caido.deps)).reintentar, false);
+  assert.deepEqual(extractMetaMessages(mezcla).map((m) => m.messageId), ['wamid.TOQUE', 'wamid.HOLA', 'wamid.NUEVO']);
+});
+
+test('con `from`: tarjeta a mano, número distinto en la tarjeta, aviso de sistema e interno no unen ni liberan', async () => {
+  const lib = { telefono: TEL, liberados: [{ crudo: hola }] };
+  const casos = [[conDe(tarjeta({ origin: 'other' })), false], [conDe(tarjeta({}, [{ wa_id: '573000000002' }])), false], [escribe('s', { type: 'system' }), false],
+    [conDe(tarjeta()), true], [escribe(), true]];
+  for (const [m, interno] of casos) {
+    const e = pmsPorClase({ contacto: { accion: 'compartido', ...lib }, con_numero: { accion: 'con_numero', ...lib }, mensaje: { accion: 'conocido', ...lib } });
+    const p = cuerpo({ messages: [m] }), antes = JSON.stringify(p);
+    await resolverSinNumero(p, { ...e.deps, isInternal: (t) => interno && t === TEL });
+    assert.equal(JSON.stringify(p), antes);
+    assert.equal(e.llamadas.filter((l) => l.body.mensajes).length, 0);
+    // La pareja del interno sí se recuerda (Meta la dijo): así no se le pide el número. Por una tarjeta, nunca.
+    assert.equal(e.llamadas.length, interno && m.type === 'text' ? 1 : 0);
+  }
+});
+
 test('index.js resuelve antes de contar descartes y antes de repartir, y responde 503 solo si hay que reintentar', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
   const en = (t) => { const i = src.indexOf(t); assert.ok(i > 0, t); return i; };
