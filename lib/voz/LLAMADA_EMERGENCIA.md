@@ -33,6 +33,14 @@ Código: `lib/voz/llamada-saliente.js` (llamada y freno), `lib/voz/llamada-emerg
 - Motivo: Meta revoca el permiso de llamada tras 4 llamadas seguidas sin contestar.
 - El freno vive en memoria: un reinicio lo borra. El PMS debe deduplicar también.
 
+## Si la llamada falla (CASO-0743 t2)
+
+El 202 solo dice que se aceptó. Al terminar, si el mensaje no quedó confirmado, el webhook llama
+`POST /api/voz/llamada-emergencia/resultado` (firma webhook -> PMS) con `motivo`: `transport_fallida`,
+`no_contesto`, `sin_voz`, `mensaje_incompleto` o `sin_seguimiento`. El PMS abre UN ítem para Teo.
+Voz confirmada = la transcripción de lo que dijo el modelo trae «urgente». Límite: un reinicio del
+webhook en plena llamada pierde ese aviso.
+
 ## Variables de entorno (Render, `whatsapp-webhook`)
 
 **El único cambio necesario en Render es `LLAMADA_EMERGENCIA_ON=1`** (con OK de José).

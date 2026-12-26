@@ -556,7 +556,9 @@ if (vozConfigParaLog(vozConfig).costo_max_llamada_excede_pms) {
   console.error('[voz] config_invalida: VOZ_DURACION_MAX_MIN x VOZ_COSTO_USD_MINUTO supera el maximo que acepta el PMS; '
     + 'el PMS rechazara el registro y no se aceptaran llamadas');
 }
-const llamadaEmergencia = createLlamadaEmergencia({ WebSocketImpl: WebSocket });
+const llamadaEmergencia = createLlamadaEmergencia({ WebSocketImpl: WebSocket,
+  // CASO-0743 t2: lo que falla después del 202 (no contesta, sin voz, llamada caída) vuelve al PMS.
+  avisarFalla: (datos) => pmsPilotClient.post('/api/voz/llamada-emergencia/resultado', datos) });
 const manejarLlamadaEmergencia = crearManejadorLlamadaEmergencia({ llamada: llamadaEmergencia });
 console.log('[voz] llamada_emergencia', llamadaEmergencia.estado());
 const vozCalls = createVozCallManager({

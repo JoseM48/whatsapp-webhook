@@ -619,3 +619,76 @@ test('toma la clave del servidor SIP que la trae, aunque no sea el primero', asy
   assert.equal((await ll.llamar({ clave: 's:1', resumen: 'x' })).ok, true);
   assert.equal(JSON.parse(f.llamadas.find((l) => l.url.endsWith('/live/sessions')).opts.body).transport.trunk.auth.password, CLAVE_SIP);
 });
+
+// ---------------------------------------------------------------- CASO-0743 t2: la falla no es muda
+function bancoFalla({ fallosAviso = 0 } = {}) {
+  const avisos = [];
+  const temporizadores = [];
+  const ws = [];
+  class Ws extends EventEmitter { constructor() { super(); this.enviados = []; ws.push(this); } send(d) { this.enviados.push(d); } close() { this.emit('close', 1000); } }
+  let pendientes = fallosAviso;
+  const ll = createLlamadaEmergencia({
+    env: envCompleto(), fetchImpl: fetchDoble(), WebSocketImpl: Ws, log: logDoble(),
+    setTimer: (fn, ms) => { temporizadores.push({ fn, ms }); return null; }, clearTimer: () => {},
+    esperarReintento: async () => {},
+    avisarFalla: async (d) => { if (pendientes > 0) { pendientes -= 1; throw new Error('pms caido'); } avisos.push(d); },
+  });
+  const ev = (e) => ws[0].emit('message', JSON.stringify(e));
+  const vencer = async (ms) => { temporizadores.filter((t) => t.ms === ms).pop().fn(); await new Promise((r) => setImmediate(r)); };
+  return { ll, avisos, ws, ev, vencer };
+}
+const tic = () => new Promise((r) => setImmediate(r));
+
+test('0743 t2: no contesta -> un aviso al PMS con motivo no_contesto', async () => {
+  const b = bancoFalla();
+  await b.ll.llamar({ clave: 'aviso:1', resumen: 'x' });
+  b.ev({ type: 'transport.ringing', event_id: 'e1' });
+  await b.vencer(60000);
+  assert.deepEqual(b.avisos.map((a) => [a.clave, a.motivo, a.session_id]), [['aviso:1', 'no_contesto', 'sess_test_1']]);
+});
+
+test('0743 t2: contesta y el servidor rechaza la orden, sin voz -> sin_voz con el código; el audio de José no cuenta', async () => {
+  const b = bancoFalla();
+  await b.ll.llamar({ clave: 'aviso:2', resumen: 'x' });
+  b.ev({ type: 'transport.answered', event_id: 'e1' });
+  b.ev({ type: 'session.input_audio.append' });
+  b.ev({ type: 'session.input_transcript.delta', event_id: 'e2', delta: '¿urgente? aló' });
+  b.ev({ type: 'error', event_id: 'e3', error: { code: 'unknown_parameter', message: "Unknown parameter: 'response'." } });
+  b.ev({ type: 'session.closed', event_id: 'e4', reason: 'remote_hangup' });
+  await tic();
+  assert.equal(b.avisos.length, 1);
+  assert.equal(b.avisos[0].motivo, 'sin_voz');
+  assert.equal(b.avisos[0].codigo, 'unknown_parameter');
+  assert.equal(b.avisos[0].hubo_audio, false);
+  assert.equal(b.avisos[0].cierre, 'remote_hangup');
+});
+
+test('0743 t2: si el modelo dice el mensaje no hay aviso; si dice otra cosa es mensaje_incompleto', async () => {
+  const bien = bancoFalla();
+  await bien.ll.llamar({ clave: 'aviso:3', resumen: 'x' });
+  bien.ev({ type: 'transport.answered', event_id: 'e1' });
+  bien.ev({ type: 'session.output_transcript.delta', event_id: 'e2', delta: 'José, habla Cami de Miu. Hay un caso urg' });
+  bien.ev({ type: 'session.output_transcript.delta', event_id: 'e3', delta: 'ente: x.' });
+  bien.ev({ type: 'session.closed', event_id: 'e4' });
+  const mal = bancoFalla();
+  await mal.ll.llamar({ clave: 'aviso:4', resumen: 'x' });
+  mal.ev({ type: 'transport.answered', event_id: 'e1' });
+  mal.ev({ type: 'session.output_transcript.delta', event_id: 'e2', delta: 'Hola' });
+  mal.ev({ type: 'session.closed', event_id: 'e3' });
+  await tic();
+  assert.equal(bien.avisos.length, 0);
+  assert.equal(mal.avisos[0].motivo, 'mensaje_incompleto');
+});
+
+test('0743 t2: transport.failed y canal lateral caído se avisan; el aviso se reintenta si el PMS falla', async () => {
+  const t = bancoFalla({ fallosAviso: 2 });
+  await t.ll.llamar({ clave: 'aviso:5', resumen: 'x' });
+  t.ev({ type: 'transport.failed', event_id: 'e1', error: { code: 'provider_invite_failed', message: 'provider rejected the call' } });
+  await tic(); await tic();
+  assert.deepEqual(t.avisos.map((a) => [a.motivo, a.codigo]), [['transport_fallida', 'provider_invite_failed']]);
+  const c = bancoFalla();
+  await c.ll.llamar({ clave: 'aviso:6', resumen: 'x' });
+  c.ws[0].emit('close', 1006);
+  await c.vencer(60000);
+  assert.equal(c.avisos[0].motivo, 'sin_seguimiento');
+});
