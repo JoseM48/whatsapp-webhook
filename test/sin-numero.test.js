@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { resolverSinNumero, recordarParejas, crearPedirNumero, cuerpoPedirNumero, telefonoCompartido, RUTA_SIN_NUMERO } = require('../lib/pilot/sin-numero');
+const { resolverSinNumero, recordarParejas, crearPedirNumero, cuerpoPedirNumero, telefonoCompartido, RUTA_SIN_NUMERO, ESPERA_GUARDADOS_MS, FRENO_GUARDADOS_MS } = require('../lib/pilot/sin-numero');
 const { extractMetaMessages } = require('../lib/pilot/meta-inbound');
 const { buscarDescartes } = require('../lib/pilot/descartes');
 
@@ -20,7 +20,7 @@ const tarjeta = (extra = {}, phones = [{ phone: '+57 300 000 0001', wa_id: TEL, 
 function espias(respuesta) {
   const lineas = [], llamadas = [], pedidos = [];
   const log = (nivel) => (...a) => lineas.push([nivel, ...a]);
-  return { lineas, llamadas, pedidos, deps: { pmsBaseUrl: 'https://pms.test/', miuId: MIU, logger: { info: log('info'), warn: log('warn'), error: log('error') },
+  return { lineas, llamadas, pedidos, deps: { freno: { hasta: 0 }, pmsBaseUrl: 'https://pms.test/', miuId: MIU, logger: { info: log('info'), warn: log('warn'), error: log('error') },
     pedirNumero: async (persona, texto) => { pedidos.push({ persona, texto }); },
     pms: { postUrl: async (url, body) => { llamadas.push({ url, body }); if (body.pedidas || body.parejas) return { activo: true, resultados: [] }; if (respuesta instanceof Error) throw respuesta; return respuesta; } } } };
 }
@@ -201,6 +201,37 @@ test('PMS caído: el mensaje normal no se frena ni se liga la pareja (se reinten
   const mezcla = cuerpo({ messages: [conDe(tarjeta()), escribe()] });
   assert.equal((await resolverSinNumero(mezcla, caido.deps)).reintentar, false);
   assert.deepEqual(extractMetaMessages(mezcla).map((m) => m.messageId), ['wamid.TOQUE', 'wamid.HOLA', 'wamid.NUEVO']);
+});
+
+test('freno (sondas D y E del auditor): apagada, caída o colgada se pregunta una sola vez para todos; un mensaje normal nunca espera más de 2 s', async (t) => {
+  const vieja = Date.now; t.after(() => { Date.now = vieja; });
+  assert.ok(ESPERA_GUARDADOS_MS <= 2000);
+  const colgado = () => new Promise(() => {});
+  for (const [nombre, contesta] of [['apagada', async () => ({ activo: false, resultados: [] })], ['caída', async () => { throw error(); }], ['500', async () => { throw error(500); }], ['colgada', colgado]]) {
+    const e = pmsPorClase({}); let llamadas = 0;
+    e.deps.pms = { postUrl: (...a) => { llamadas += 1; return contesta(...a); } };
+    const p = cuerpo({ messages: [escribe()] }), antes = JSON.stringify(p), t0 = vieja();
+    for (let i = 0; i < 3; i += 1) assert.equal((await resolverSinNumero(p, e.deps)).reintentar, false);
+    await resolverSinNumero(cuerpo({ messages: [escribe('x', { from_user_id: 'CO.999' })] }), e.deps); // otra persona tampoco espera
+    assert.equal(llamadas, 1, nombre); assert.equal(JSON.stringify(p), antes);
+    assert.ok(vieja() - t0 < ESPERA_GUARDADOS_MS + 500, nombre);
+    Date.now = () => vieja() + FRENO_GUARDADOS_MS + 1000; // pasado el freno, se vuelve a preguntar
+    e.deps.pms = { postUrl: async () => { llamadas += 1; return { activo: true, resultados: [{ mensaje: 'wamid.NUEVO', accion: 'con_numero', telefono: TEL, liberados: [{ crudo: hola }] }] }; } };
+    await resolverSinNumero(p, e.deps); Date.now = vieja;
+    assert.equal(llamadas, 2, nombre); assert.deepEqual(extractMetaMessages(p).map((m) => m.messageId), ['wamid.HOLA', 'wamid.NUEVO']);
+  }
+});
+
+test('el freno no toca lo que no trae número ni el toque: se intentan siempre, con 503 si fallan; si el PMS contesta, el freno se quita', async () => {
+  for (const m of [hola, tarjeta(), conDe(tarjeta())]) {
+    const e = espias(error(500)); e.deps.freno.hasta = Date.now() + 60000;
+    assert.equal((await resolverSinNumero(cuerpo({ messages: [m] }), e.deps)).reintentar, true);
+    assert.equal((await resolverSinNumero(cuerpo({ messages: [m] }), e.deps)).reintentar, true);
+    assert.equal(e.llamadas.length, 2);
+  }
+  const e = espias({ activo: true, resultados: [] }); e.deps.freno.hasta = Date.now() + 60000;
+  await resolverSinNumero(cuerpo({ messages: [hola] }), e.deps);
+  assert.equal(e.deps.freno.hasta, 0);
 });
 
 test('con `from`: tarjeta a mano, número distinto en la tarjeta, aviso de sistema e interno no unen ni liberan', async () => {
