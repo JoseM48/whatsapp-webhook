@@ -32,7 +32,8 @@ const {
   maskPhone: maskPilotPhone
 } = require('./lib/pilot/security');
 const { selectWebhookRoute } = require('./lib/pilot/webhook-routing');
-const { estadoTrasError, cadaUno, codigoDeError } = require('./lib/pilot/entrada-segura');
+const { estadoTrasError, cadaUno, codigoDeError, cuentaDeCapturas, soloElMensaje } = require('./lib/pilot/entrada-segura');
+const capturas = cuentaDeCapturas();
 const { createPhase2cPhoneTestCapture } = require('./lib/pilot/phase2c-phone-test');
 const { createPmsWarmup } = require('./lib/pilot/pms-warmup');
 const { createTypingIndicator } = require('./lib/pilot/typing-indicator');
@@ -2003,9 +2004,15 @@ app.post('/webhook', async (req, res) => {
       // CASO-0694 t54: si un mensaje del lote no queda guardado se responde 503, pero los ya guardados se atienden
       // ahora: al repetir Meta antes de 2 minutos el PMS no los vuelve a reclamar y quedaban sin respuesta.
       let sinGuardar = false;
+      // t54b: clientes con un mensaje que falló y puede pasar al repetir; lo que sigue de ellos espera.
+      const detenidos = new Set();
       try {
         await pmsWarmup.waitUntilReady();
         for (const incoming of metaMessages) {
+          const cliente = incoming.from ? `${incoming.phoneNumberId || ''}:${incoming.from}` : null;
+          if (cliente && detenidos.has(cliente)) { sinGuardar = true; continue; }
+          // t54b: cada mensaje va aislado; el que no se deja guardar no frena a los demás.
+          try {
           if (M0_AUDIO_TRANSCRIPTION_ENABLED && incoming.messageType === 'audio' && incoming.audio?.id && !incoming.text
             // Lista vacia = todos los huespedes (decision de José Manuel: abierto a
             // todos, ESTADO_ACTUAL_ECOSISTEMA). Antes una lista vacia dejaba a
@@ -2176,6 +2183,7 @@ app.post('/webhook', async (req, res) => {
               });
               if (!outcome.handled) throw error;
             }
+            capturas.guardado(incoming.messageId);
             continue;
           }
           if (!incoming.messageId) {
@@ -2205,6 +2213,7 @@ app.post('/webhook', async (req, res) => {
             landingRef: incoming.landingRef, adjunto, ubicacion: incoming.ubicacion || null, audioEquipo,
             ...(incoming.phoneNumberId ? { phoneNumberId: incoming.phoneNumberId } : {})
           });
+          capturas.guardado(incoming.messageId);
           console.info('[m0-commercial] inbound_captured', {
             deduplicated: closed.capture_result?.deduplicated === true,
             processing_claimed: closed.processing_claimed,
@@ -2232,6 +2241,19 @@ app.post('/webhook', async (req, res) => {
           const entradaTexto = entradaImagen ? null : registrarTextoEnRafaga({ burst: imageBurst,
             phone: normalizePhone(incoming.from), raw, begin: closed.begin?.result, claimed: closed.processing_claimed });
           pendingCommercial.push({ incoming, raw, closed, entradaImagen, entradaTexto });
+          } catch (error) {
+            const r = capturas.fallo(incoming.messageId, error);
+            console.error('[m0-closed] processing_failed', { code: codigoDeError(error), clase: r.clase,
+              http_status: error?.response?.status || null });
+            if (!r.abandonar || !incoming.messageId) {
+              sinGuardar = true;
+              if (cliente && r.detenerCliente) detenidos.add(cliente);
+            } else if (r.avisar) {
+              console.error('[webhook] mensaje_abandonado', { mensajes: 1, clase: r.clase });
+              void avisarAbandonados(soloElMensaje(req.body, incoming.messageId),
+                { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL, joseId: NUMERO_JOSE.phoneNumberId });
+            }
+          }
         }
       } catch (error) {
         console.error('[m0-closed] processing_failed', { code: error?.code || 'm0_closed_processing_failed',
@@ -2521,7 +2543,7 @@ app.post('/webhook', async (req, res) => {
     if (res.headersSent) return undefined;
     // 503 solo si hay un mensaje sin guardar (Meta lo repite); con tope (lib/pilot/entrada-segura.js).
     // Al abandonar, aviso a Teo por el PMS. Sin esperar: la respuesta a Meta no se demora.
-    return res.sendStatus(estadoTrasError(porGuardar, { guardado, alAbandonar: (cuerpo) => {
+    return res.sendStatus(estadoTrasError(porGuardar, { guardado, error: err, alAbandonar: (cuerpo) => {
       void avisarAbandonados(cuerpo, { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL, joseId: NUMERO_JOSE.phoneNumberId });
     } }));
   }

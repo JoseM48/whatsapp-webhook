@@ -21,7 +21,7 @@ Object.assign(process.env, {
   PMS_LITE_BASE_URL: 'http://127.0.0.1:9'
 });
 
-const falla = { antes: false, acuseDe: null, procesarDe: null, capturaDe: null };
+const falla = { antes: false, acuseDe: null, procesarDe: null, capturaDe: null, todo: null, error: null };
 const visto = { capturados: [], procesados: [], fallos: [], avisos: [], estados: 0, logs: [] };
 // Como el PMS: un mensaje ya reclamado no se vuelve a reclamar cuando Meta lo repite enseguida.
 const reclamados = new Set();
@@ -31,7 +31,8 @@ const axiosFalso = Object.assign(rechazar, { get: rechazar, post: rechazar, put:
 
 const respondedor = {
   async captureAndAcknowledge({ messageId }) {
-    if (messageId && messageId === falla.capturaDe) throw Object.assign(new Error('pms_caido'), { code: 'pms_caido' });
+    if (falla.todo) throw falla.todo;
+    if (messageId && messageId === falla.capturaDe) throw falla.error || Object.assign(new Error('pms_caido'), { code: 'pms_caido' });
     visto.capturados.push(messageId);
     const processing_claimed = !reclamados.has(messageId);
     reclamados.add(messageId);
@@ -107,7 +108,14 @@ async function enviar(body) {
 }
 
 test.after(() => { servidor.close(); });
-test.beforeEach(() => { Object.assign(falla, { antes: false, acuseDe: null, procesarDe: null, capturaDe: null }); });
+const relojReal = Date.now;
+test.beforeEach(() => { Object.assign(falla, { antes: false, acuseDe: null, procesarDe: null, capturaDe: null, todo: null, error: null }); });
+test.afterEach(() => { Date.now = relojReal; });
+const adelantar = (ms) => { const t = relojReal(); Date.now = () => relojReal() - t + t + ms; };
+const respuesta = (status) => Object.assign(new Error('x'), { response: { status } });
+const de = (id, from) => ({ ...mensaje(id), from });
+const huellaDe = (v) => require('node:crypto').createHash('sha256').update(v).digest('hex').slice(0, 16);
+async function veces(n, body) { const c = []; for (let i = 0; i < n; i += 1) c.push(await enviar(body)); return c; }
 
 test('error antes de guardar: 503 para que Meta reintente, sin datos en el log', async () => {
   falla.antes = true;
@@ -194,4 +202,84 @@ test('si el PMS no responde al aviso, queda el log y no se lanza', async () => {
   // Un PMS viejo (422) no hace que se mande otro motivo.
   assert.deepEqual(motivos, ['abandonado_tras_reintentos', 'abandonado_tras_reintentos']);
   assert.ok(lineas.some((l) => l.includes('abandono_sin_avisar')));
+});
+
+test('un mensaje que el PMS rechaza no frena al siguiente, ni del mismo cliente, y al tope avisa a Teo', async () => {
+  Object.assign(falla, { capturaDe: 'wamid.r2', error: respuesta(422) });
+  visto.procesados.length = 0; visto.avisos.length = 0;
+  const lote = cuerpo({ messages: ['wamid.r1', 'wamid.r2', 'wamid.r3'].map((id) => de(id, '573000000002')) });
+  assert.equal(await enviar(lote), 503);
+  assert.deepEqual(visto.procesados, ['wamid.r1', 'wamid.r3']);
+  assert.deepEqual(await veces(9, lote), [503, 503, 503, 503, 503, 503, 503, 200, 200]);
+  assert.deepEqual(visto.procesados, ['wamid.r1', 'wamid.r3']);
+  assert.equal(visto.avisos.length, 1);
+  assert.equal(visto.avisos[0].items.length, 1);
+  assert.equal(visto.avisos[0].items[0].mensaje, huellaDe('wamid.r2'));
+  assert.equal(visto.avisos[0].items[0].remitente, huellaDe('573000000002'));
+  assert.ok(!JSON.stringify(visto.avisos).match(/573000000002|wamid/));
+});
+
+test('PMS caído: nunca se abandona un mensaje bueno, por muchas repeticiones u horas', async () => {
+  for (const [i, error] of [respuesta(503), Object.assign(new Error('x'), { code: 'ECONNREFUSED' })].entries()) {
+    falla.todo = error; visto.procesados.length = 0; visto.avisos.length = 0;
+    const lote = cuerpo({ messages: [de(`wamid.k${i}a`, '573000000003'), de(`wamid.k${i}b`, '573000000004')] });
+    assert.ok((await veces(12, lote)).every((c) => c === 503));
+    adelantar(24 * 3600e3);
+    assert.equal(await enviar(lote), 503);
+    Date.now = relojReal; falla.todo = null;
+    assert.equal(await enviar(lote), 200);
+    assert.deepEqual(visto.procesados, [`wamid.k${i}a`, `wamid.k${i}b`]);
+    assert.equal(visto.avisos.length, 0);
+  }
+});
+
+test('falla pasajera: lo que sigue del mismo cliente espera (no se contesta al revés); el de otro cliente no', async () => {
+  Object.assign(falla, { capturaDe: 'wamid.o1', error: respuesta(503) });
+  visto.procesados.length = 0;
+  const lote = cuerpo({ messages: [de('wamid.o1', '573000000005'), de('wamid.o2', '573000000005'), de('wamid.o3', '573000000006')] });
+  assert.equal(await enviar(lote), 503);
+  assert.deepEqual(visto.procesados, ['wamid.o3']);
+  falla.capturaDe = null;
+  assert.equal(await enviar(lote), 200);
+  assert.deepEqual(visto.procesados, ['wamid.o3', 'wamid.o1', 'wamid.o2']);
+});
+
+test('error 500 de un solo mensaje con el PMS vivo: libera al cliente y se abandona solo tras 15 minutos', async () => {
+  Object.assign(falla, { capturaDe: 'wamid.q2', error: respuesta(500) });
+  visto.procesados.length = 0; visto.avisos.length = 0;
+  const lote = cuerpo({ messages: ['wamid.q1', 'wamid.q2', 'wamid.q3'].map((id) => de(id, '573000000007')) });
+  assert.ok((await veces(12, lote)).every((c) => c === 503));
+  assert.deepEqual(visto.procesados, ['wamid.q1', 'wamid.q3']);
+  assert.equal(visto.avisos.length, 0);
+  adelantar(20 * 60e3);
+  assert.equal(await enviar(lote), 200);
+  assert.equal(visto.avisos.length, 1);
+});
+
+test('error 500 sin más tráfico: no se abandona antes de 6 horas', async () => {
+  Object.assign(falla, { capturaDe: 'wamid.s1', error: respuesta(500) });
+  visto.avisos.length = 0;
+  const lote = cuerpo({ messages: [de('wamid.s1', '573000000008')] });
+  assert.ok((await veces(12, lote)).every((c) => c === 503));
+  adelantar(7 * 3600e3);
+  assert.equal(await enviar(lote), 200);
+  assert.equal(visto.avisos.length, 1);
+});
+
+test('error antes de guardar por red caída: no cuenta para abandonar', async () => {
+  const { estadoTrasError } = require('../lib/pilot/entrada-segura');
+  const memoria = new Map();
+  const body = cuerpo({ messages: [mensaje('wamid.red')] });
+  for (let i = 0; i < 20; i += 1) assert.equal(estadoTrasError(body, { memoria, error: respuesta(502), logger: { error() {} } }), 503);
+});
+
+test('un PMS que no conoce `remitente` (422) recibe el aviso sin ese campo', async () => {
+  const { avisarAbandonados } = require('../lib/pilot/descartes');
+  const enviados = [];
+  await avisarAbandonados(cuerpo({ messages: [mensaje('wamid.v')] }), { esperaMs: 0, pmsBaseUrl: 'http://pms.invalid',
+    logger: { info() {}, warn() {}, error() {} },
+    pms: { postUrl: async (_url, b) => { enviados.push(b.items[0]); if ('remitente' in b.items[0]) throw respuesta(422); return {}; } } });
+  assert.equal(enviados.length, 2);
+  assert.equal(enviados[1].motivo, 'abandonado_tras_reintentos');
+  assert.ok(!('remitente' in enviados[1]));
 });
