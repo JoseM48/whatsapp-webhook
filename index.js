@@ -55,7 +55,7 @@ const { readGateConfig } = require('./lib/pilot/llm/route-gate');
 const { interpretManagerMessage, commandForAction, offerAvailableActions,
   isLiteralCommand } = require('./lib/pilot/llm/manager-intent');
 const { createM0DeliveryReceiptHandler } = require('./lib/pilot/m0-delivery-receipts');
-const { reportarDescartes } = require('./lib/pilot/descartes');
+const { reportarDescartes, avisarAbandonados } = require('./lib/pilot/descartes');
 const { resolverSinNumero, crearPedirNumero } = require('./lib/pilot/sin-numero');
 const { crearManejadorResponder, RUTA_RESPONDER } = require('./lib/pilot/sin-numero-responder');
 const { extractMetaMessages, extractMetaStatuses, m0CommercialText, textoDeContactos, textoParaCami, avisoNoLeido } = require('./lib/pilot/meta-inbound');
@@ -2000,6 +2000,9 @@ app.post('/webhook', async (req, res) => {
     if (M0_CLOSED_PILOT_ENABLED) {
       if (!metaMessages.length) return res.sendStatus(200);
       const pendingCommercial = [];
+      // CASO-0694 t54: si un mensaje del lote no queda guardado se responde 503, pero los ya guardados se atienden
+      // ahora: al repetir Meta antes de 2 minutos el PMS no los vuelve a reclamar y quedaban sin respuesta.
+      let sinGuardar = false;
       try {
         await pmsWarmup.waitUntilReady();
         for (const incoming of metaMessages) {
@@ -2178,7 +2181,8 @@ app.post('/webhook', async (req, res) => {
           if (!incoming.messageId) {
             console.error('[m0-commercial] capture_not_ready', { message_id_present: false,
               phone: maskPilotPhone(incoming.from) });
-            return res.sendStatus(503);
+            sinGuardar = true;
+            continue;
           }
           // Solo mensajes de huesped: el numero interno ya salio arriba (salvo si escribe a un numero de propiedad, teo-cola #827: ahi es huesped de esa propiedad).
           let adjunto = null;
@@ -2229,7 +2233,12 @@ app.post('/webhook', async (req, res) => {
             phone: normalizePhone(incoming.from), raw, begin: closed.begin?.result, claimed: closed.processing_claimed });
           pendingCommercial.push({ incoming, raw, closed, entradaImagen, entradaTexto });
         }
-        res.sendStatus(200);
+      } catch (error) {
+        console.error('[m0-closed] processing_failed', { code: error?.code || 'm0_closed_processing_failed',
+          status: error?.response?.status || null });
+        sinGuardar = true;
+      }
+        res.sendStatus(sinGuardar ? 503 : 200);
         setImmediate(() => cadaUno(pendingCommercial, async ({ incoming, raw, closed, entradaImagen, entradaTexto }, avance) => {
           const today = new Intl.DateTimeFormat('en-CA', {
             timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit'
@@ -2300,11 +2309,6 @@ app.post('/webhook', async (req, res) => {
           }
         }));
         return;
-      } catch (error) {
-        console.error('[m0-closed] processing_failed', { code: error?.code || 'm0_closed_processing_failed',
-          status: error?.response?.status || null });
-        return res.sendStatus(503);
-      }
     }
 
     const { from, text } = metaMessages[0] || getIncomingText(req.body) || {};
@@ -2516,7 +2520,10 @@ app.post('/webhook', async (req, res) => {
     console.error('Error en /webhook:', { code: err?.code || 'webhook_error', status: err?.response?.status || null });
     if (res.headersSent) return undefined;
     // 503 solo si hay un mensaje sin guardar (Meta lo repite); con tope (lib/pilot/entrada-segura.js).
-    return res.sendStatus(estadoTrasError(porGuardar, { guardado }));
+    // Al abandonar, aviso a Teo por el PMS. Sin esperar: la respuesta a Meta no se demora.
+    return res.sendStatus(estadoTrasError(porGuardar, { guardado, alAbandonar: (cuerpo) => {
+      void avisarAbandonados(cuerpo, { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL, joseId: NUMERO_JOSE.phoneNumberId });
+    } }));
   }
 });
 
