@@ -175,7 +175,8 @@ test('al abandonar un mensaje se avisa a Teo por el PMS, sin texto, nombre ni te
   for (let i = 0; i < 9; i += 1) await enviar(cuerpo({ messages: [mensaje('wamid.aviso')] }));
   assert.equal(visto.avisos.length, 1);
   const [item] = visto.avisos[0].items;
-  assert.equal(item.tipo, 'abandonado_tras_reintentos');
+  assert.equal(item.motivo, 'abandonado_tras_reintentos');
+  assert.equal(item.tipo, 'text');
   assert.match(item.mensaje, /^[0-9a-f]{16}$/);
   assert.equal(item.persona, null);
   assert.ok(!JSON.stringify(visto.avisos).match(/573000000001|hola|wamid/));
@@ -185,9 +186,12 @@ test('si el PMS no responde al aviso, queda el log y no se lanza', async () => {
   const { avisarAbandonados } = require('../lib/pilot/descartes');
   const lineas = [];
   let intentos = 0;
+  const motivos = [];
   await avisarAbandonados(cuerpo({ messages: [mensaje('wamid.e')] }), { esperaMs: 0, pmsBaseUrl: 'http://pms.invalid',
-    pms: { postUrl: async () => { intentos += 1; throw Object.assign(new Error('x'), { code: 'ECONNABORTED' }); } },
+    pms: { postUrl: async (_url, b) => { intentos += 1; motivos.push(b.items[0].motivo); throw Object.assign(new Error('x'), { response: { status: 422 } }); } },
     logger: { info() {}, warn() {}, error: (...a) => lineas.push(JSON.stringify(a)) } });
   assert.equal(intentos, 2);
+  // Un PMS viejo (422) no hace que se mande otro motivo.
+  assert.deepEqual(motivos, ['abandonado_tras_reintentos', 'abandonado_tras_reintentos']);
   assert.ok(lineas.some((l) => l.includes('abandono_sin_avisar')));
 });
