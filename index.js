@@ -32,6 +32,7 @@ const {
   maskPhone: maskPilotPhone
 } = require('./lib/pilot/security');
 const { selectWebhookRoute } = require('./lib/pilot/webhook-routing');
+const { estadoTrasError, cadaUno, codigoDeError } = require('./lib/pilot/entrada-segura');
 const { createPhase2cPhoneTestCapture } = require('./lib/pilot/phase2c-phone-test');
 const { createPmsWarmup } = require('./lib/pilot/pms-warmup');
 const { createTypingIndicator } = require('./lib/pilot/typing-indicator');
@@ -1844,6 +1845,9 @@ async function escalateToHuman(from, payload) {
 // Webhook listener (POST /webhook)
 // ===============================
 app.post('/webhook', async (req, res) => {
+  // CASO-0694 t54: lo que el catch final necesita para no perder un mensaje.
+  let porGuardar = req.body;
+  let guardado = false;
   try {
     const metaAuth = validateMetaSignature({
       rawBody: req.rawBody,
@@ -1865,6 +1869,7 @@ app.post('/webhook', async (req, res) => {
     const reenvio = despacharReenvios(req.body, REENVIO, { post: postReenvio });
     if (reenvio.reenviados && !reenvio.body) return res.sendStatus(200);
     const cuerpoEntrante = reenvio.body;
+    porGuardar = cuerpoEntrante;
     // CASO-0819 t2: a quien escribe a Miu sin número visible se le pide, y lo que escribió entra cuando lo comparte o escribe con su número.
     const depsSinNumero = { pms: pmsPilotClient, pmsBaseUrl: PMS_LITE_BASE_URL, miuId: process.env.PHONE_NUMBER_ID };
     const sinNumero = await resolverSinNumero(cuerpoEntrante, { ...depsSinNumero, isInternal: (tel) => m0ClosedPilot.isInternal(tel),
@@ -1963,7 +1968,7 @@ app.post('/webhook', async (req, res) => {
       if (debeReintentar(ruteo, cacheNumerosEquipos) && !ruteo.marcaChanges.length) return res.sendStatus(503);
     }
     if (!ruteo.miuBody) return res.sendStatus(200);
-    req.body = ruteo.miuBody;
+    req.body = porGuardar = ruteo.miuBody;
 
     // Campo `calls` (llamadas de WhatsApp): solo se registra; el audio va por
     // SIP directo a OpenAI. Un cuerpo que solo trae llamadas termina aqui.
@@ -2225,16 +2230,20 @@ app.post('/webhook', async (req, res) => {
           pendingCommercial.push({ incoming, raw, closed, entradaImagen, entradaTexto });
         }
         res.sendStatus(200);
-        setImmediate(async () => {
+        setImmediate(() => cadaUno(pendingCommercial, async ({ incoming, raw, closed, entradaImagen, entradaTexto }, avance) => {
           const today = new Intl.DateTimeFormat('en-CA', {
             timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit'
           }).format(new Date());
-          for (const { incoming, raw, closed, entradaImagen, entradaTexto } of pendingCommercial) {
-            const acknowledgementDeliveries = await m0CommercialResponder
-              .deliverAcknowledgement(closed.acknowledgement_outboxes, closed.begin?.result || null);
-            console.info('[m0-commercial] acknowledgement_completed', {
-              deliveries: acknowledgementDeliveries.map((item) => item.status)
-            });
+            // Un acuse que falla no deja sin respuesta a este mensaje ni a los demás.
+            try {
+              const acknowledgementDeliveries = await m0CommercialResponder
+                .deliverAcknowledgement(closed.acknowledgement_outboxes, closed.begin?.result || null);
+              console.info('[m0-commercial] acknowledgement_completed', {
+                deliveries: acknowledgementDeliveries.map((item) => item.status)
+              });
+            } catch (error) {
+              console.error('[m0-commercial] acknowledgement_failed', { code: codigoDeError(error) });
+            }
             const guestPhone = normalizePhone(incoming.from);
             // CAMI LEE IMÁGENES (2026-10-23): texto del turno con lo leido en las
             // imagenes de venta de la rafaga. Ante cualquier fallo, el turno de
@@ -2262,6 +2271,7 @@ app.post('/webhook', async (req, res) => {
               // USO ACEPTABLE (2026-10-24): la nota de voz transcrita es un turno de texto.
               canal: incoming.messageType === 'audio' ? 'nota_voz' : 'chat'
             });
+            avance.procesado = true;
             registrarEntrega(imageBurst, turno.incluidas, processed.completed?.deliveries);
             console.info('[m0-commercial] processing_completed', {
               ok: processed.ok, skipped: processed.skipped || null, fallback: processed.fallback === true,
@@ -2280,8 +2290,15 @@ app.post('/webhook', async (req, res) => {
                 tags: 'tada'
               }).catch(() => {});
             }
+        }, async ({ incoming, closed }, error, avance) => {
+          const code = codigoDeError(error);
+          console.error('[m0-commercial] mensaje_fallido', { code });
+          // El mensaje ya está guardado: el PMS lo vuelve a poner en la cola de reintento.
+          if (closed.processing_claimed && !avance.procesado) {
+            await pmsPilotClient.processingFailure({ external_message_id: incoming.messageId, error_code: code, retryable: true })
+              .catch((fallo) => console.error('[m0-commercial] processing_failure_persistence_failed', { code: codigoDeError(fallo) }));
           }
-        });
+        }));
         return;
       } catch (error) {
         console.error('[m0-closed] processing_failed', { code: error?.code || 'm0_closed_processing_failed',
@@ -2391,7 +2408,7 @@ app.post('/webhook', async (req, res) => {
         }).format(new Date());
         await pilotOrchestrator.processCaptured({
           from: normalizePhone(from), text: raw, messageId, today
-        });
+        }).catch((error) => console.error('[pilot] processing_failed', { code: codigoDeError(error) }));
       });
       return;
     }
@@ -2401,6 +2418,7 @@ app.post('/webhook', async (req, res) => {
       text: raw,
       payload: req.body
     });
+    guardado = Boolean(pmsCapture?.captured);
     if (pmsCapture?.captured) observeM0Soon('inbound_captured');
     const m0 = decideM0Response({
       enabled: PMS_LITE_M0_ENABLED,
@@ -2496,8 +2514,9 @@ app.post('/webhook', async (req, res) => {
     return res.sendStatus(200);
   } catch (err) {
     console.error('Error en /webhook:', { code: err?.code || 'webhook_error', status: err?.response?.status || null });
-    // Mejor 200 que 5xx para evitar reintentos de Meta
-    return res.sendStatus(200);
+    if (res.headersSent) return undefined;
+    // 503 solo si hay un mensaje sin guardar (Meta lo repite); con tope (lib/pilot/entrada-segura.js).
+    return res.sendStatus(estadoTrasError(porGuardar, { guardado }));
   }
 });
 
