@@ -253,7 +253,9 @@ test('lo devuelto encaja EXACTAMENTE con el esquema estricto del PMS', async () 
   // z.object() ANIDADOS antes de escanear: sus claves internas (field,
   // adults, status...) no son campos del contrato.
   const raiz = process.env.M0_PMS_SOURCE_ROOT || 'D:/DESARROLLOS/_WORKTREES/llm-pms';
-  const ruta = `${raiz}/src/modules/supervised-pilot/m0-closed-pilot.service.js`;
+  // El esquema se mudo en el PMS (CASO-0694 t54); la ruta vieja queda de respaldo para checkouts anteriores.
+  const nueva = `${raiz}/src/modules/supervised-pilot/cami/conocimiento_y_contexto/part_1.js`;
+  const ruta = fs.existsSync(nueva) ? nueva : `${raiz}/src/modules/supervised-pilot/m0-closed-pilot.service.js`;
   if (!fs.existsSync(ruta)) return; // el checkout del PMS puede no estar presente
 
   const fuente = fs.readFileSync(ruta, 'utf8');
