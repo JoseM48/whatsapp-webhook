@@ -34,6 +34,8 @@ const {
 const { selectWebhookRoute } = require('./lib/pilot/webhook-routing');
 const { estadoTrasError, cadaUno, codigoDeError, cuentaDeCapturas, soloElMensaje } = require('./lib/pilot/entrada-segura');
 const capturas = cuentaDeCapturas();
+// CASO-0694 t65: lo que /health cuenta sobre si los mensajes se están guardando.
+const saludCaptura = require('./lib/pilot/salud-captura').saludDeCaptura();
 const { createPhase2cPhoneTestCapture } = require('./lib/pilot/phase2c-phone-test');
 const { createPmsWarmup } = require('./lib/pilot/pms-warmup');
 const { createTypingIndicator } = require('./lib/pilot/typing-indicator');
@@ -1164,7 +1166,7 @@ startM0ObservationLoop({ enabled: PMS_LITE_M0_ENABLED, observe: async (reason) =
   await ensureM0RuntimeAttestation().catch((error) => {
     console.warn('[m0-monitor] attestation_failed', { code: error?.code || error?.message || 'unknown' });
   });
-  await observeM0({ enabled: true, pms: pmsPilotClient, reason, logger: console });
+  await observeM0({ enabled: true, pms: pmsPilotClient, reason, logger: console, salud: saludCaptura });
 } });
 
 // Objetivo persistente "conectar aviso interno sin evento entrante"
@@ -2214,6 +2216,7 @@ app.post('/webhook', async (req, res) => {
             ...(incoming.phoneNumberId ? { phoneNumberId: incoming.phoneNumberId } : {})
           });
           capturas.guardado(incoming.messageId);
+          if (closed.captured !== false) saludCaptura.capturaBien();
           console.info('[m0-commercial] inbound_captured', {
             deduplicated: closed.capture_result?.deduplicated === true,
             processing_claimed: closed.processing_claimed,
@@ -2243,6 +2246,7 @@ app.post('/webhook', async (req, res) => {
           pendingCommercial.push({ incoming, raw, closed, entradaImagen, entradaTexto });
           } catch (error) {
             const r = capturas.fallo(incoming.messageId, error);
+            saludCaptura.capturaMal(error);
             console.error('[m0-closed] processing_failed', { code: codigoDeError(error), clase: r.clase,
               http_status: error?.response?.status || null });
             if (!r.abandonar || !incoming.messageId) {
@@ -2559,6 +2563,8 @@ app.get('/health', (_req, res) => res.json({
   ok: true,
   service: 'whatsapp-webhook',
   started_at: WEBHOOK_STARTED_AT,
+  // Siempre 200 (Render puede reiniciar con otra cosa). El vigilante lee este campo (CASO-0694 t65).
+  captura: saludCaptura.estado(),
   pilot_la_frontera: {
     enabled: MVP_LA_FRONTERA_ENABLED,
     allowlist_count: MVP_LA_FRONTERA_ALLOWLIST_PHONES.length,

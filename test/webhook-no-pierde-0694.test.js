@@ -283,3 +283,25 @@ test('un PMS que no conoce `remitente` (422) recibe el aviso sin ese campo', asy
   assert.equal(enviados[1].motivo, 'abandonado_tras_reintentos');
   assert.ok(!('remitente' in enviados[1]));
 });
+
+test('/health sigue en 200 y dice «fallando» cuando el PMS rechaza con 401 todas las capturas (t65)', async () => {
+  const salud = async () => {
+    const r = await fetch(`http://127.0.0.1:${servidor.address().port}/health`);
+    return { status: r.status, texto: await r.text() };
+  };
+  falla.todo = respuesta(401);
+  const lote = cuerpo({ messages: [de('wamid.h1', '573000000009')] });
+  assert.equal(await enviar(lote), 503);
+  await enviar(lote);
+  adelantar(11 * 60e3);
+  await enviar(lote);
+  const mal = await salud();
+  assert.equal(mal.status, 200);
+  const { captura } = JSON.parse(mal.texto);
+  assert.equal(captura.estado, 'fallando');
+  assert.equal(captura.clase, '401');
+  assert.ok(!/573000000009|wamid/.test(mal.texto));
+  falla.todo = null;
+  assert.equal(await enviar(lote), 200);
+  assert.equal(JSON.parse((await salud()).texto).captura.estado, 'ok');
+});
